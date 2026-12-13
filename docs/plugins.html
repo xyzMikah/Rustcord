@@ -54,7 +54,7 @@
   const search = document.getElementById("search");
   let plugins = [];
   try {
-    plugins = await (await fetch("plugins.json")).json();
+    plugins = await (await fetch("plugins.json", { cache: "no-cache" })).json();
   } catch {
     empty.textContent = "Couldn't load the plugin list.";
     empty.hidden = false;

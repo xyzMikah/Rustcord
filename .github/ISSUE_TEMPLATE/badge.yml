@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for supporting Rustcord! Contributors don't need this form: the RC badge comes with your plugin or theme.
+        Thanks for supporting Rustcord! Contributors and Add-on Makers don't need this form: those badges come with your code, plugin or theme.
   - type: input
     id: discord_id
     attributes:

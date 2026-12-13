@@ -19,6 +19,8 @@ mod attach;
 #[cfg(windows)]
 mod backdrop;
 mod backup;
+#[cfg(windows)]
+mod badges;
 mod elements;
 #[cfg(windows)]
 mod glass;

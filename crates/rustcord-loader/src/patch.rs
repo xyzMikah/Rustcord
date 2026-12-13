@@ -31,6 +31,8 @@ pub fn apply(exe: &Path, build: &str) {
     #[cfg(windows)]
     crate::plugins::inbuilt::clean_urls::install(base, build);
     #[cfg(windows)]
+    crate::badges::install(base, build);
+    #[cfg(windows)]
     crate::glass::install(base, &anchors);
     #[cfg(windows)]
     crate::themes::install(base, &anchors);
