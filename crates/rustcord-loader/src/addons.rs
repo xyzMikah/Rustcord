@@ -59,6 +59,8 @@ fn fetch() -> Result<usize, String> {
     let entries: Vec<serde_json::Value> = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     let themes = paths::data_dir().join("themes");
     std::fs::create_dir_all(&themes).map_err(|e| e.to_string())?;
+    let downloaded = paths::data_dir().join("addons");
+    let _ = std::fs::create_dir_all(&downloaded);
     let mut changed = 0;
     for entry in &entries {
         if entry.get("type").and_then(|t| t.as_str()) != Some("theme") {
@@ -81,10 +83,17 @@ fn fetch() -> Result<usize, String> {
         }
         let new = std::fs::read(&got).unwrap_or_default();
         let target = themes.join(name);
-        if !new.is_empty() && std::fs::read(&target).ok() != Some(new.clone()) {
-            std::fs::write(&target, new).map_err(|e| e.to_string())?;
-            changed += 1;
+        // The copy last downloaded: a theme that no longer matches it was
+        // changed by its user, and stays as they made it.
+        let kept = downloaded.join(name);
+        let local = std::fs::read(&target).ok();
+        let edited = local.is_some() && local != std::fs::read(&kept).ok();
+        if new.is_empty() || edited || local.as_ref() == Some(&new) {
+            continue;
         }
+        std::fs::write(&target, &new).map_err(|e| e.to_string())?;
+        let _ = std::fs::write(&kept, &new);
+        changed += 1;
     }
     Ok(changed)
 }

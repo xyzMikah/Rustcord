@@ -187,6 +187,13 @@ pub struct Author {
 }
 
 /// Rustcord's owner.
+/// kemo, who made Vencord's ReadAllNotificationsButton.
+pub const KEMO: Author = Author {
+    name: "kemo",
+    id: 715_746_190_813_298_788,
+    avatar: "https://cdn.discordapp.com/embed/avatars/5.png",
+};
+
 pub const MK: Author = Author {
     name: "Mk",
     id: 1_339_266_314_161_750_089,

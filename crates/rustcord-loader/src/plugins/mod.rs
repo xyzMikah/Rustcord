@@ -4,9 +4,8 @@
 //! State lives in the settings file as `plugins.<Name>.<key>` flags. A choice
 //! between two options is one flag: off is the first option, on the second.
 //!
-//! PinDMs (after Vencord's `src/plugins/pinDms`, GPL-3.0-or-later) is the
-//! first. Its page entry and settings work; pinning in the DM list itself
-//! needs Phoenix's DM list and DM context menu, which are not hooked yet.
+//! Laid out like Vencord's `src/plugins`: `inbuilt/` holds the plugins
+//! Rustcord ships, one folder each, and `userplugins/` holds your own.
 
 use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
@@ -56,6 +55,8 @@ fn clamp_two_lines(text: &'static str) -> &'static str {
     Box::leak(format!("{}\u{2026}", head.trim_end()).into_boxed_str())
 }
 
+/// No plugin has settings right now; the popup still draws them.
+#[allow(dead_code)]
 pub enum Setting {
     /// `OptionType.SELECT` with two options.
     Choice {
@@ -72,31 +73,11 @@ pub enum Setting {
     },
 }
 
-pub static PLUGINS: [Plugin; 1] = [Plugin {
-    name: "PinDMs",
-    description: "Allows you to pin private channels to the top of your DM list. To pin/unpin or re-order pins, right click DMs",
-    enabled: "plugins.PinDMs.enabled",
-    restart: false,
-    settings: &[
-        Setting::Choice {
-            key: "plugins.PinDMs.pinOrder",
-            title: "Pin Order",
-            description: "Which order should pinned DMs be displayed in?",
-            options: [
-                "Most recent message",
-                "Custom (right click channels to reorder)",
-            ],
-        },
-        Setting::Switch {
-            key: "plugins.PinDMs.canCollapseDmSection",
-            title: "Can Collapse DM Section",
-            description: "Allow uncategorised DMs section to be collapsable",
-        },
-    ],
-    authors: &[crate::pages::MK],
-    user: false,
-    short: OnceLock::new(),
-}];
+pub mod inbuilt;
+pub mod userplugins;
+
+/// Every plugin the Plugins page lists: the built-in ones, then the user's.
+pub static PLUGINS: [&Plugin; 1] = [&inbuilt::read_all::PLUGIN];
 
 /// Vencord's plugin filter.
 static FILTER: AtomicU8 = AtomicU8::new(0);

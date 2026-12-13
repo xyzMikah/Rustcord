@@ -591,6 +591,63 @@ unsafe fn icon_button(id: &str, name: &str, size: f32, glyph: f32) -> Option<Scr
     }
 }
 
+// --- Server list ----------------------------------------------------------------
+
+/// Puts what `extra` builds under the element in `out`, in one column.
+///
+/// # Safety
+/// Phoenix's UI thread, during a render; `out` holds an `AnyElement`.
+pub unsafe fn under(out: *mut u8, extra: unsafe fn() -> Option<Scratch>) {
+    let f = ui_fns();
+    // SAFETY: forwarded.
+    unsafe {
+        let Some(mut below) = extra() else {
+            return;
+        };
+        // An `AnyElement` is far smaller than this; the rest is left behind.
+        let mut above = Scratch::new();
+        core::ptr::copy_nonoverlapping(out, above.ptr(), 0x40);
+        let mut column = Div::column(f, &CALLER);
+        column.child(&mut above);
+        column.child(&mut below);
+        column.finish(out);
+    }
+}
+
+/// ReadAll's button, after Vencord's: "Read All" under the Discord icon.
+///
+/// # Safety
+/// Phoenix's UI thread, during a render.
+pub unsafe fn read_all_button() -> Option<Scratch> {
+    let f = ui_fns();
+    let action = actions::find("rc-read-all")?;
+    // SAFETY: forwarded.
+    unsafe {
+        let mut area = action_hit_area(action)?;
+        let mut face = Div::row(f, &CALLER);
+        face.cover();
+        face.center();
+        face.radius(8.0);
+        face.font(elements::WORDS, 12.0, 600.0);
+        face.line_height(16.0);
+        face.paint(elements::BUTTON);
+        face.hover_with(elements::BUTTON_HOVER, 0.0, None);
+        face.child(&mut elements::plain(f, action.label));
+        face.child(&mut press_glow(action, 8.0, false));
+
+        let mut button = Div::row(f, &CALLER);
+        button.size(60.0, 24.0);
+        button.child(&mut area);
+        button.child(&mut face.into_any());
+
+        let mut line = Div::row(f, &CALLER);
+        line.justify_center();
+        line.padding([4.0, 0.0, 4.0, 0.0]);
+        line.child(&mut button.into_any());
+        Some(line.into_any())
+    }
+}
+
 // --- Quick actions ------------------------------------------------------------
 
 /// `QuickActionCard`: a card with `0.5em` padding and gap, three equal
@@ -1085,6 +1142,7 @@ unsafe fn plugin_grid() -> Scratch {
     let f = ui_fns();
     let shown: Vec<(usize, &Plugin)> = PLUGINS
         .iter()
+        .copied()
         .enumerate()
         .filter(|(_, p)| plugins::shown(p, toggles::get(p.enabled)))
         .collect();

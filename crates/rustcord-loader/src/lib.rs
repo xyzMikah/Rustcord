@@ -22,12 +22,12 @@ mod backup;
 mod elements;
 #[cfg(windows)]
 mod glass;
+mod mem;
 mod modal;
 mod net;
 mod notify;
 mod pages;
 mod patch;
-mod pindms;
 mod plugins;
 mod redraw;
 #[cfg(windows)]

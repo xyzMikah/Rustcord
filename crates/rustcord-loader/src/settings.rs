@@ -406,6 +406,11 @@ fn fns() -> &'static Fns {
 }
 
 /// The element builders, for `ui`.
+/// Whether the element builders are there to use.
+pub fn ui_ready() -> bool {
+    FNS.get().is_some()
+}
+
 pub fn ui_fns() -> &'static elements::Fns {
     &fns().ui
 }

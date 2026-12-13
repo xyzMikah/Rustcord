@@ -274,7 +274,7 @@ fn find_siblings(theme: usize) -> Vec<usize> {
         let Some(start) = at.checked_sub(0x30) else {
             return false;
         };
-        if !crate::pindms::readable(start, 0x30) {
+        if !crate::mem::readable(start, 0x30) {
             return false;
         }
         // SAFETY: readable, checked just now.
@@ -310,7 +310,7 @@ fn find_siblings(theme: usize) -> Vec<usize> {
 fn colours(theme: usize) -> usize {
     const MOST: usize = 0x1000 / 4;
     const ONE: u32 = 0x3F80_0000;
-    if theme == 0 || !crate::pindms::readable(theme, MOST * 4) {
+    if theme == 0 || !crate::mem::readable(theme, MOST * 4) {
         return 0;
     }
     // SAFETY: readable, checked just now.
@@ -329,7 +329,7 @@ fn read_palette() -> Vec<(String, u32)> {
     let at = PALETTE_AT.load(Relaxed);
     let len = PALETTE_LEN.load(Relaxed);
     let mut out = Vec::with_capacity(len);
-    if at == 0 || !crate::pindms::readable(at, len * ENTRY) {
+    if at == 0 || !crate::mem::readable(at, len * ENTRY) {
         return out;
     }
     for n in 0..len {
@@ -340,7 +340,7 @@ fn read_palette() -> Vec<(String, u32)> {
             let name = *(entry as *const usize);
             let name_len = *((entry + 8) as *const usize);
             let colour = *((entry + 16) as *const u32);
-            if name_len > 32 || !crate::pindms::readable(name, name_len) {
+            if name_len > 32 || !crate::mem::readable(name, name_len) {
                 continue;
             }
             let bytes = core::slice::from_raw_parts(name as *const u8, name_len);
@@ -601,7 +601,7 @@ fn token_names() -> &'static [String] {
             return Vec::new();
         }
         let mut size = 0x20000;
-        while size >= 0x1000 && !crate::pindms::readable(at, size) {
+        while size >= 0x1000 && !crate::mem::readable(at, size) {
             size /= 2;
         }
         if size < 0x1000 {

@@ -60,6 +60,8 @@ pub enum Kind {
     CheckUpdates,
     Import,
     Export,
+    /// The ReadAll plugin's button in the server list.
+    ReadAll,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -108,7 +110,7 @@ const fn popup(id: &'static str, label: &'static str, kind: Kind) -> Action {
 use Icon::{Mana, Picture};
 
 /// Every button, so a click can name its action by position.
-pub static ACTIONS: [Action; 27] = [
+pub static ACTIONS: [Action; 28] = [
     page(
         "rc-qa-log",
         "Notification Log",
@@ -193,6 +195,7 @@ pub static ACTIONS: [Action; 27] = [
     page("rc-plugins-search", "", None, Kind::FocusSearch),
     page("rc-plugins-filter", "", None, Kind::UnfoldFilter),
     page("rc-plugin-0", "", None, Kind::PluginSettings(0)),
+    page("rc-read-all", "Read All", None, Kind::ReadAll),
     // A plugin's settings popup.
     popup("rc-popup-close", "", Kind::ClosePopup),
     popup("rc-popup-unfold", "", Kind::Unfold),
@@ -276,7 +279,7 @@ pub struct Vtable {
     drop: unsafe extern "C" fn(*mut u8),
     size: usize,
     align: usize,
-    calls: [unsafe extern "C" fn(*const AtomicUsize); 3],
+    calls: [unsafe extern "C" fn(*const AtomicUsize, *const c_void, *mut c_void, *mut c_void); 3],
 }
 
 pub static VTABLE: Vtable = Vtable {
@@ -305,8 +308,13 @@ pub fn pressed(action: &Action) -> f32 {
 
 unsafe extern "C" fn drop_nothing(_: *mut u8) {}
 
-/// `data` is the box's value; the event, window and app follow and are unused.
-unsafe extern "C" fn clicked(data: *const AtomicUsize) {
+/// `data` is the box's value; the event, window and app follow.
+unsafe extern "C" fn clicked(
+    data: *const AtomicUsize,
+    _event: *const c_void,
+    _window: *mut c_void,
+    app: *mut c_void,
+) {
     // SAFETY: `data` points at the `index` of one of `BOXES`.
     let index = unsafe { (*data).load(Relaxed) };
     let Some(action) = every().nth(index) else {
@@ -361,6 +369,8 @@ unsafe extern "C" fn clicked(data: *const AtomicUsize) {
         Kind::NotifySettings => modal::open(Modal::NotifySettings),
         Kind::ClearLog => crate::notify::clear(),
         Kind::CheckUpdates => crate::updater::check_now(),
+        // SAFETY: the click handler's own `&mut App`, on the UI thread.
+        Kind::ReadAll => unsafe { plugins::inbuilt::read_all::run(app) },
         Kind::Import => crate::backup::import(),
         Kind::Export => crate::backup::export(),
         Kind::ClosePopup => modal::close(),
@@ -410,7 +420,8 @@ fn run(kind: Kind) {
         | Kind::ClearLog
         | Kind::CheckUpdates
         | Kind::Import
-        | Kind::Export => return,
+        | Kind::Export
+        | Kind::ReadAll => return,
         Kind::EditQuickCss => edit_quick_css(),
         Kind::OpenThemes => {
             let themes = paths::data_dir().join("themes");

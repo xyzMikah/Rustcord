@@ -58,7 +58,7 @@ pub fn install(base: usize, anchors: &rustcord_shared::anchors::Anchors) {
         return;
     };
     let at = base + rva as usize;
-    if !crate::pindms::readable(at, 6) {
+    if !crate::mem::readable(at, 6) {
         return;
     }
     // SAFETY: readable, checked just now; code in the image.

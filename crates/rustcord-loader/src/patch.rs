@@ -24,7 +24,8 @@ pub fn apply(exe: &Path, build: &str) {
     let base = image_base();
     reveal_host_page(base, &anchors);
     crate::settings::install(base, &anchors);
-    crate::pindms::install(base, &anchors);
+    #[cfg(windows)]
+    crate::plugins::inbuilt::read_all::install(base, build);
     #[cfg(windows)]
     crate::glass::install(base, &anchors);
     #[cfg(windows)]
