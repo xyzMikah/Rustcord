@@ -1,0 +1,35 @@
+name: Badge request
+description: Ask for your Rustcord Supporter badge.
+title: "Badge: "
+labels: ["badge"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for supporting Rustcord! Contributors don't need this form: your badge comes with your plugin or theme.
+  - type: input
+    id: discord_id
+    attributes:
+      label: Discord user ID
+      description: Turn on Developer Mode in Discord's Advanced settings, then right-click your name and choose Copy User ID.
+      placeholder: "123456789012345678"
+    validations:
+      required: true
+  - type: input
+    id: support
+    attributes:
+      label: How did you support Rustcord?
+      description: For example your GitHub username on GitHub Sponsors.
+    validations:
+      required: true
+  - type: textarea
+    id: image
+    attributes:
+      label: Your own badge image (optional)
+      description: Drop in a small square image, at least 64×64. Leave empty for the standard Supporter badge.
+  - type: input
+    id: tooltip
+    attributes:
+      label: Badge text (optional)
+      description: Shown when someone hovers your badge.
+      placeholder: Rustcord Supporter

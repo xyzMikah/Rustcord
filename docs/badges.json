@@ -1,11 +1,22 @@
 {
-  "version": 1,
+  "version": 2,
+  "badges": {
+    "owner": {
+      "tooltip": "Rustcord Owner",
+      "image": "badges/owner.png"
+    },
+    "contributor": {
+      "tooltip": "Rustcord Contributor",
+      "image": "badges/contributor.png"
+    },
+    "supporter": {
+      "tooltip": "Rustcord Supporter",
+      "image": "badges/supporter.png"
+    }
+  },
   "users": {
     "1339266314161750089": [
-      {
-        "tooltip": "Rustcord Owner",
-        "image": "badges/owner.png"
-      }
+      "owner"
     ]
   }
 }
