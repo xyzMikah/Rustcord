@@ -47,8 +47,7 @@ Badges show on your Discord profile for everyone using Rustcord.
 
 | | Badge | Who gets it |
 |:---:|---|---|
-| <img src="docs/badges/contributor.png" width="24" alt=""> | **Contributor** | People whose code is added to Rustcord itself |
-| <img src="docs/badges/addon.png" width="24" alt=""> | **Add-on Maker** | Anyone whose plugin or theme is approved and added |
+| <img src="docs/badges/contributor.png" width="24" alt=""> | **Contributor** | Anyone whose plugin or theme is approved and added gets the RC badge |
 | | **Supporter** | People who [support Rustcord](https://github.com/sponsors/xyzMikah) get a badge with a picture they choose; send it with a [badge request](https://github.com/xyzMikah/Rustcord/issues/new?template=badge.yml) |
 
 ## Credits

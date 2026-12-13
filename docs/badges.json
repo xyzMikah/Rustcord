@@ -9,16 +9,28 @@
       "tooltip": "Rustcord Contributor",
       "image": "badges/contributor.png"
     },
-    "addon": {
-      "tooltip": "Rustcord Add-on Maker",
-      "image": "badges/addon.png"
+    "mk": {
+      "tooltip": "Mk",
+      "image": "badges/users/1339266314161750089.png"
     }
   },
   "users": {
     "1339266314161750089": [
       "owner",
       "contributor",
-      "addon"
+      "mk"
+    ],
+    "343383572805058560": [
+      "contributor"
+    ],
+    "635250116688871425": [
+      "contributor"
+    ],
+    "848339671629299742": [
+      "contributor"
+    ],
+    "715746190813298788": [
+      "contributor"
     ]
   }
 }
