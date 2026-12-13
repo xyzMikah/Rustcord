@@ -15,6 +15,8 @@ try {
     Remove-Item $dist -Recurse -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory $dist | Out-Null
     Copy-Item $installer $dist
+    # The old download address on the website keeps working, always the newest.
+    Copy-Item $installer (Join-Path $root 'docs')
     Get-ChildItem $dist | Format-Table Name, Length
     Write-Host 'Upload dist\RustcordInstaller.exe to a new GitHub release; the website always downloads the latest one.'
 } finally {
