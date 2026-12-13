@@ -77,7 +77,11 @@ pub mod inbuilt;
 pub mod userplugins;
 
 /// Every plugin the Plugins page lists: the built-in ones, then the user's.
-pub static PLUGINS: [&Plugin; 1] = [&inbuilt::read_all::PLUGIN];
+pub static PLUGINS: [&Plugin; 3] = [
+    &inbuilt::clean_urls::PLUGIN,
+    &inbuilt::read_all::PLUGIN,
+    &inbuilt::silent_typing::PLUGIN,
+];
 
 /// Vencord's plugin filter.
 static FILTER: AtomicU8 = AtomicU8::new(0);

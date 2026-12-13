@@ -183,9 +183,10 @@ fn value(flags: &config::Flags, id: &str) -> bool {
 
 /// The switches on before they are ever set: Rustcord's own theme, so a
 /// fresh install looks like Rustcord, and updates and notifications, as
-/// Vencord's are.
-const DEFAULT_ON: [&str; 5] = [
+/// Vencord's are; and CleanURLs, so links are always cleaned.
+const DEFAULT_ON: [&str; 6] = [
     "themes.rustcord-red",
+    "plugins.CleanURLs.enabled",
     "rc.autoUpdate",
     "rc.updateNotify",
     "rc.notify.show",

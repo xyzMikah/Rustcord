@@ -1,12 +1,52 @@
 [
   {
     "type": "plugin",
+    "name": "CleanURLs",
+    "description": "Removes tracking from links you send, YouTube links included",
+    "authors": [
+      {
+        "name": "adryd"
+      },
+      {
+        "name": "thororen",
+        "id": "848339671629299742"
+      },
+      {
+        "name": "Mk",
+        "id": "1339266314161750089"
+      }
+    ]
+  },
+  {
+    "type": "plugin",
     "name": "ReadAll",
     "description": "Read all server notifications with a single button click!",
     "authors": [
       {
         "name": "kemo",
         "id": "715746190813298788"
+      },
+      {
+        "name": "Mk",
+        "id": "1339266314161750089"
+      }
+    ]
+  },
+  {
+    "type": "plugin",
+    "name": "SilentTyping",
+    "description": "Hide that you are typing",
+    "authors": [
+      {
+        "name": "V",
+        "id": "343383572805058560"
+      },
+      {
+        "name": "rini"
+      },
+      {
+        "name": "Im_Banana",
+        "id": "635250116688871425"
       },
       {
         "name": "Mk",

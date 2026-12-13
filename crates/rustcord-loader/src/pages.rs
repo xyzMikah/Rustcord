@@ -194,6 +194,41 @@ pub const KEMO: Author = Author {
     avatar: "https://cdn.discordapp.com/avatars/715746190813298788/278261a89de6092706585b13b3adab0c.png?size=64",
 };
 
+/// V (Vendicated), rini and Im_Banana, who made Vencord's SilentTyping.
+pub const VEN: Author = Author {
+    name: "V",
+    id: 343_383_572_805_058_560,
+    avatar: "https://cdn.discordapp.com/avatars/343383572805058560/ea3b9a58203ab265051c2304466ef302.png?size=64",
+};
+
+/// Vencord lists no Discord id for rini.
+pub const RINI: Author = Author {
+    name: "rini",
+    id: 0,
+    avatar: "https://cdn.discordapp.com/embed/avatars/0.png",
+};
+
+pub const IM_BANANA: Author = Author {
+    name: "Im_Banana",
+    id: 635_250_116_688_871_425,
+    avatar: "https://cdn.discordapp.com/avatars/635250116688871425/f8280377e0abaaee4db19842eb9ce818.png?size=64",
+};
+
+/// adryd and thororen, who made Vencord's ClearURLs, which CleanURLs
+/// follows. Vencord lists no
+/// Discord id for adryd.
+pub const ADRYD: Author = Author {
+    name: "adryd",
+    id: 0,
+    avatar: "",
+};
+
+pub const THOROREN: Author = Author {
+    name: "thororen",
+    id: 848_339_671_629_299_742,
+    avatar: "https://cdn.discordapp.com/avatars/848339671629299742/a_108d712bbf072bdfeaf0f9d303d74045.png?size=64",
+};
+
 pub const MK: Author = Author {
     name: "Mk",
     id: 1_339_266_314_161_750_089,

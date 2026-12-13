@@ -110,7 +110,7 @@ const fn popup(id: &'static str, label: &'static str, kind: Kind) -> Action {
 use Icon::{Mana, Picture};
 
 /// Every button, so a click can name its action by position.
-pub static ACTIONS: [Action; 28] = [
+pub static ACTIONS: [Action; 30] = [
     page(
         "rc-qa-log",
         "Notification Log",
@@ -195,6 +195,8 @@ pub static ACTIONS: [Action; 28] = [
     page("rc-plugins-search", "", None, Kind::FocusSearch),
     page("rc-plugins-filter", "", None, Kind::UnfoldFilter),
     page("rc-plugin-0", "", None, Kind::PluginSettings(0)),
+    page("rc-plugin-1", "", None, Kind::PluginSettings(1)),
+    page("rc-plugin-2", "", None, Kind::PluginSettings(2)),
     page("rc-read-all", "Read All", None, Kind::ReadAll),
     // A plugin's settings popup.
     popup("rc-popup-close", "", Kind::ClosePopup),

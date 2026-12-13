@@ -78,6 +78,7 @@
     const by = make("div", "by", "by ");
     p.authors.forEach((a, i) => {
       if (i) by.append(", ");
+      if (!a.id) { by.append(a.name); return; }
       const link = make("a", null, a.name);
       link.href = `https://discord.com/users/${a.id}`;
       by.append(link);

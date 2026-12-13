@@ -1198,7 +1198,6 @@ unsafe fn plugin_card(n: usize, plugin: &'static Plugin) -> Option<Scratch> {
         header.align_center();
         header.gap(8.0);
         header.child(&mut name.into_any());
-        header.child(&mut authors(plugin.authors, 20.0, 12.0));
         if let Some(mut cog) = icon_button(format_id(n), info, 32.0, 24.0) {
             let mut spaced = Div::row(f, &CALLER);
             spaced.padding([0.0, 4.0, 0.0, 0.0]);
@@ -1230,6 +1229,8 @@ unsafe fn plugin_card(n: usize, plugin: &'static Plugin) -> Option<Scratch> {
             Some(elements::RAISED_CARD_EDGE_HOVER),
         );
         card.child(&mut header.into_any());
+        // Who made it on its own line, so a long list never squeezes the name.
+        card.child(&mut authors(plugin.authors, 20.0, 12.0));
         card.child(&mut note.into_any());
 
         let mut raised = Div::column(f, &CALLER);
@@ -1293,11 +1294,25 @@ unsafe fn authors(who: &'static [crate::pages::Author], size: f32, words: f32) -
             let mut frame = Div::row(f, &CALLER);
             frame.size(size, size);
             frame.center();
-            frame.child(&mut elements::avatar(
-                f,
-                a.avatar,
-                elements::avatar_size(size),
-            ));
+            if a.id == 0 {
+                // No known Discord id, so no picture: their first letter on
+                // a grey circle instead.
+                frame.radius(size / 2.0);
+                frame.background(elements::BUTTON_EDGE);
+                frame.child(&mut styled(
+                    &a.name[..1],
+                    elements::WORDS,
+                    size * 0.55,
+                    700.0,
+                    size,
+                ));
+            } else {
+                frame.child(&mut elements::avatar(
+                    f,
+                    a.avatar,
+                    elements::avatar_size(size),
+                ));
+            }
             pictures.child(&mut frame.into_any());
         }
         let mut row = Div::row(f, &CALLER);
@@ -1388,6 +1403,8 @@ fn any_theme_on() -> bool {
 fn format_id(n: usize) -> &'static str {
     match n {
         0 => "rc-plugin-0",
+        1 => "rc-plugin-1",
+        2 => "rc-plugin-2",
         _ => "",
     }
 }
@@ -1433,7 +1450,8 @@ unsafe fn popup() -> Option<Scratch> {
         }
 
         let mut panel = Div::column(f, &CALLER);
-        panel.width(440.0);
+        // 25% wider than Vencord's 440 pixel modal.
+        panel.width(550.0);
         panel.opacity(t);
         panel.child(&mut card.into_any());
         if live
