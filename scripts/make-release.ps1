@@ -15,8 +15,10 @@ try {
     Remove-Item $dist -Recurse -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory $dist | Out-Null
     Copy-Item $installer $dist
+    # The website's Download button serves this copy directly.
+    Copy-Item $installer (Join-Path $root 'docs')
     Get-ChildItem $dist | Format-Table Name, Length
-    Write-Host 'Upload RustcordInstaller.exe to the GitHub release.'
+    Write-Host 'Installer copied to docs\ for the website; upload dist\RustcordInstaller.exe to the GitHub release too.'
 } finally {
     Pop-Location
 }

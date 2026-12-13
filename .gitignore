@@ -8,3 +8,6 @@
 
 # Release files, built by scripts/make-release.ps1.
 /dist/
+
+# Loose screenshots in the project folder.
+/Screenshot *.png

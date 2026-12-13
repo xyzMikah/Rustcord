@@ -66,8 +66,10 @@ h1.page { color: var(--accent); font-size: 38px; line-height: 1.15; margin: 0 0 
 .feature { background: var(--raised); border: 1px solid var(--edge); border-radius: 14px; padding: 18px 20px 22px; }
 .feature .icon {
   width: 44px; height: 44px; border-radius: 10px; background: var(--bg);
-  display: flex; align-items: center; justify-content: center; font-size: 22px; margin-bottom: 14px;
+  display: flex; align-items: center; justify-content: center; margin-bottom: 14px;
+  color: var(--accent); border: 1px solid var(--edge);
 }
+.feature .icon svg { width: 22px; height: 22px; }
 .feature h3 { margin: 0 0 6px; font-size: 16px; }
 .feature p { margin: 0; color: var(--soft); font-size: 15px; }
 
