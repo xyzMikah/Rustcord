@@ -1,0 +1,12 @@
+[package]
+name = "rustcord-sigs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+iced-x86.workspace = true
+rustcord-shared.workspace = true
+memchr.workspace = true
+thiserror.workspace = true

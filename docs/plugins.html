@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rustcord Plugins</title>
+<meta name="description" content="Rustcord: a Discord mod written in Rust, for Discord's new desktop app.">
+<link rel="icon" href="assets/favicon.ico">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="./"><img src="assets/rustcord-logo.png" alt="">Rustcord</a>
+      <ul>
+        <li><a href="download.html">Download</a></li>
+        <li><a class="here" href="plugins.html">Plugins</a></li>
+        <li><a href="faq.html">Support &amp; FAQ</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main>
+  <div class="narrow">
+    <h1 class="page">Plugins</h1>
+    <p class="lead" id="count">Plugins made for Rustcord, ready to turn on in Rustcord's settings.</p>
+    <h2 class="section">Filter</h2>
+    <label class="search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="#968c8f"><path d="M10 2a8 8 0 0 1 6.3 12.9l5.4 5.4-1.4 1.4-5.4-5.4A8 8 0 1 1 10 2Zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z"/></svg>
+      <input id="search" type="search" placeholder="Search by Name, Author or Description..." autocomplete="off">
+    </label>
+    <div class="plugins" id="plugins"></div>
+    <p class="empty" id="empty" hidden>No plugins match that.</p>
+  </div>
+</main>
+<footer>
+  <div class="wrap">
+    <a class="owner" href="https://github.com/xyzMikah">
+      <img src="https://github.com/xyzMikah.png?size=72" alt="">
+      <span>Mk<br><small>xyzMikah on GitHub</small></span>
+    </a>
+    <span class="fine"><a href="https://github.com/xyzMikah/Rustcord">Source code</a> — Discord is a trademark of Discord Inc. Rustcord is not affiliated with or endorsed by Discord Inc.</span>
+    <span class="icons">
+      <a href="https://github.com/xyzMikah/Rustcord" title="GitHub"><svg viewBox="0 0 24 24"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.6 18.3 5 18.3 5c.7 1.6.2 2.8.1 3.2.8.8 1.3 1.9 1.3 3.2 0 4.6-2.8 5.6-5.5 5.9.5.4.9 1.1.9 2.2v3.3c0 .3.1.7.8.6A12 12 0 0 0 12 .3"/></svg></a>
+      <a href="https://github.com/sponsors/xyzMikah" title="Sponsor"><svg viewBox="0 0 24 24"><path d="M12 21.4 10.6 20C5.4 15.4 2 12.3 2 8.5 2 5.4 4.4 3 7.5 3c1.7 0 3.4.8 4.5 2.1A6 6 0 0 1 16.5 3C19.6 3 22 5.4 22 8.5c0 3.8-3.4 6.9-8.6 11.5L12 21.4Z"/></svg></a>
+    </span>
+  </div>
+</footer>
+<script>
+(async () => {
+  const list = document.getElementById("plugins");
+  const empty = document.getElementById("empty");
+  const search = document.getElementById("search");
+  let plugins = [];
+  try {
+    plugins = await (await fetch("plugins.json")).json();
+  } catch {
+    empty.textContent = "Couldn't load the plugin list.";
+    empty.hidden = false;
+    return;
+  }
+  plugins.sort((a, b) => a.name.localeCompare(b.name));
+  document.getElementById("count").textContent =
+    `${plugins.length === 1 ? "1 plugin" : `${plugins.length} plugins`} for Rustcord so far, with more on the way. Turn them on in Rustcord's settings.`;
+  const make = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text) e.textContent = text;
+    return e;
+  };
+  const cards = plugins.map(p => {
+    const card = make("article", "plugin");
+    const title = make("h3", null, p.name);
+    if (p.status === "coming") title.append(make("span", "soon", "Coming soon"));
+    card.append(title);
+    const by = make("div", "by", "by ");
+    p.authors.forEach((a, i) => {
+      if (i) by.append(", ");
+      const link = make("a", null, a.name);
+      link.href = `https://discord.com/users/${a.id}`;
+      by.append(link);
+    });
+    card.append(by, make("p", null, p.description));
+    card.dataset.find = [p.name, p.description, ...p.authors.map(a => a.name)].join(" ").toLowerCase();
+    list.append(card);
+    return card;
+  });
+  search.addEventListener("input", () => {
+    const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const card of cards) {
+      const on = words.every(w => card.dataset.find.includes(w));
+      card.hidden = !on;
+      shown += on;
+    }
+    empty.hidden = shown > 0;
+  });
+})();
+</script>
+</body>
+</html>

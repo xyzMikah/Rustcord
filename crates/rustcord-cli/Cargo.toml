@@ -1,0 +1,16 @@
+[package]
+name = "rustcord-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "rustcord"
+path = "src/main.rs"
+
+[dependencies]
+rustcord-launcher.workspace = true
+rustcord-shared.workspace = true
+rustcord-sigs.workspace = true
+iced-x86.workspace = true

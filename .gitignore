@@ -1,1 +1,10 @@
 /target
+
+# Kept locally only: reference material and development notes.
+/Vencord-main/
+/ghidra_12.2_PUBLIC/
+/reff/
+/notes/
+
+# Release files, built by scripts/make-release.ps1.
+/dist/

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rustcord Support & FAQ</title>
+<meta name="description" content="Rustcord: a Discord mod written in Rust, for Discord's new desktop app.">
+<link rel="icon" href="assets/favicon.ico">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="./"><img src="assets/rustcord-logo.png" alt="">Rustcord</a>
+      <ul>
+        <li><a href="download.html">Download</a></li>
+        <li><a href="plugins.html">Plugins</a></li>
+        <li><a class="here" href="faq.html">Support &amp; FAQ</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main>
+  <div class="narrow faq">
+    <h1 class="page">Support &amp; FAQ</h1>
+    <p class="lead">Questions that we're asked often.</p>
+
+    <h2>Troubleshooting</h2>
+    <details><summary>Rustcord is gone or stopped working</summary>
+      <p>A Discord update can put Discord's own launcher back. Rustcord normally swaps it out again by itself; if it doesn't, open the installer and press <strong>Repair</strong>. If that doesn't help, press <strong>Reinstall</strong>.</p></details>
+    <details><summary>Discord opened the old version of the app</summary>
+      <p>When Discord's new app is closed while it starts a few times in a row, Discord falls back to its old app. Rustcord undoes that each time Discord starts: quit Discord fully from the tray icon and open it again. If it still opens the old app, press <strong>Reinstall</strong> in the installer.</p></details>
+    <details><summary>The installer failed to install Rustcord</summary>
+      <p>Quit Discord fully from the tray icon, make sure you're not running the installer as an Administrator, and press <strong>Install</strong> again. If it still fails, download the installer again from the <a href="download.html">download page</a>.</p></details>
+    <details><summary>My theme broke and I can't read Discord</summary>
+      <p>Themes are files in <code>%LOCALAPPDATA%\Rustcord\themes</code>. Quit Discord, move the theme's file out of that folder, and open Discord again.</p></details>
+
+    <h2>Frequently Asked Questions</h2>
+    <details><summary>How do I install Rustcord?</summary>
+      <p>Follow the steps on the <a href="download.html">download page</a>: run the installer and press Install.</p></details>
+    <details><summary>Which Discord does Rustcord work with?</summary>
+      <p>Discord's new desktop app on Windows. It doesn't work with the old Electron app, in a browser, or on mobile.</p></details>
+    <details><summary>Will I get banned for using Rustcord?</summary>
+      <p>Client mods are against Discord's Terms of Service. Discord doesn't go after people for using them, but use Rustcord at your own risk, and avoid plugins that automate your account.</p></details>
+    <details><summary>How do I make a plugin or theme?</summary>
+      <p>Themes are TOML files you drop into your themes folder; Rustcord Red is a good one to copy. To add a plugin or theme to Rustcord for everyone, open a pull request on <a href="https://github.com/xyzMikah/Rustcord">GitHub</a>.</p></details>
+    <details><summary>How do I get a Rustcord badge?</summary>
+      <p>People who make plugins or themes for Rustcord, or help build it, get their own badge: send Mk your Discord user ID and a small square image, and it's added to <a href="badges.json">badges.json</a>. Everyone using Rustcord will see it on your profile (coming soon).</p></details>
+    <details><summary>How do I uninstall Rustcord?</summary>
+      <p>Open the installer and press <strong>Uninstall</strong>. Discord goes back to how it was; your Rustcord settings and themes stay in <code>%LOCALAPPDATA%\Rustcord</code> in case you come back.</p></details>
+    <details><summary>What's the official website for Rustcord?</summary>
+      <p>This site and <a href="https://github.com/xyzMikah/Rustcord">github.com/xyzMikah/Rustcord</a>. Anywhere else claiming to be Rustcord is not us.</p></details>
+  </div>
+</main>
+<footer>
+  <div class="wrap">
+    <a class="owner" href="https://github.com/xyzMikah">
+      <img src="https://github.com/xyzMikah.png?size=72" alt="">
+      <span>Mk<br><small>xyzMikah on GitHub</small></span>
+    </a>
+    <span class="fine"><a href="https://github.com/xyzMikah/Rustcord">Source code</a> — Discord is a trademark of Discord Inc. Rustcord is not affiliated with or endorsed by Discord Inc.</span>
+    <span class="icons">
+      <a href="https://github.com/xyzMikah/Rustcord" title="GitHub"><svg viewBox="0 0 24 24"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.6 18.3 5 18.3 5c.7 1.6.2 2.8.1 3.2.8.8 1.3 1.9 1.3 3.2 0 4.6-2.8 5.6-5.5 5.9.5.4.9 1.1.9 2.2v3.3c0 .3.1.7.8.6A12 12 0 0 0 12 .3"/></svg></a>
+      <a href="https://github.com/sponsors/xyzMikah" title="Sponsor"><svg viewBox="0 0 24 24"><path d="M12 21.4 10.6 20C5.4 15.4 2 12.3 2 8.5 2 5.4 4.4 3 7.5 3c1.7 0 3.4.8 4.5 2.1A6 6 0 0 1 16.5 3C19.6 3 22 5.4 22 8.5c0 3.8-3.4 6.9-8.6 11.5L12 21.4Z"/></svg></a>
+    </span>
+  </div>
+</footer>
+</body>
+</html>

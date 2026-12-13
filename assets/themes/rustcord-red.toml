@@ -1,0 +1,44 @@
+# Rustcord Red: red and black, from Discord's own palette.
+#
+# Discord colours everything from palette families of 100 steps each:
+# NEUTRAL (greys), BLUE_NEW, RED_NEW, GREEN_NEW, ORANGE_NEW, TEAL_NEW,
+# YELLOW_NEW, and the ILLO_* illustration colours (ILLO_BLUE is Discord's
+# blurple). A family here recolours all of its steps at once:
+#
+#   hue              degrees, 0 to 360
+#   saturation       0 to 1, for every step (the dark ones when
+#                    light_saturation is given)
+#   light_saturation 0 to 1, for the light steps (text, icons)
+#   darken           the dark steps' lightness, times this
+#
+# [colors] then sets single steps exactly, as "#RRGGBB".
+# Colours Discord blends with transparency keep their own opacity.
+
+name = "Rustcord Red"
+author = "Rustcord"
+description = "Red and black. Near-black backgrounds with a red cast, red in place of blurple."
+
+# Backgrounds and text: near-black with a red cast, text barely warm.
+[families.NEUTRAL]
+hue = 352
+saturation = 0.30
+light_saturation = 0.06
+darken = 0.55
+
+# Blurple (buttons, the selected server, switches) and blue (links,
+# mentions) turn red.
+[families.ILLO_BLUE]
+hue = 356
+saturation = 0.72
+
+[families.BLUE_NEW]
+hue = 356
+saturation = 0.70
+
+[colors]
+# The page and the sidebars, a touch deeper.
+NEUTRAL_82 = "#110A0C"
+NEUTRAL_86 = "#0D0809"
+NEUTRAL_92 = "#090506"
+# Discord's blurple itself: a deep Rustcord red.
+ILLO_BLUE_40 = "#C62A36"
