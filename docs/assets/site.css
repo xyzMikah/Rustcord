@@ -140,3 +140,5 @@ footer .wrap { display: flex; align-items: center; justify-content: space-betwee
   .hero .mark span { font-size: 52px; }
   nav ul { gap: 14px; font-size: 14px; }
 }
+
+.users { margin: 18px 0 0; color: var(--soft); font-size: 15px; min-height: 1.4em; }

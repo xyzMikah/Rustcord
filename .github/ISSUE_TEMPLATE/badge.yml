@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for supporting Rustcord! Contributors don't need this form: your badge comes with your plugin or theme.
+        Thanks for supporting Rustcord! Contributors don't need this form: the RC badge comes with your plugin or theme.
   - type: input
     id: discord_id
     attributes:
@@ -24,12 +24,14 @@ body:
       required: true
   - type: textarea
     id: image
+    validations:
+      required: true
     attributes:
-      label: Your own badge image (optional)
-      description: Drop in a small square image, at least 64×64. Leave empty for the standard Supporter badge.
+      label: Your badge image
+      description: Drop in the small square image you want as your badge, at least 64×64.
   - type: input
     id: tooltip
     attributes:
       label: Badge text (optional)
-      description: Shown when someone hovers your badge.
+      description: Shown when someone hovers your badge. Leave empty for "Rustcord Supporter".
       placeholder: Rustcord Supporter

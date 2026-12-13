@@ -1,0 +1,173 @@
+//! The Updater page: Rustcord asks GitHub for its newest release a little
+//! after Discord starts, then every few hours, and when Check for Updates is
+//! pressed. A newer one is installed straight away with "Automatically
+//! update" on (or when the button was pressed), by running its installer
+//! with `--update`, which swaps Rustcord's files without closing Discord;
+//! the new version runs from Discord's next start.
+
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
+use rustcord_shared::log;
+
+use crate::{notify, toggles};
+
+const LATEST: &str = "https://api.github.com/repos/xyzMikah/Rustcord/releases/latest";
+const INSTALLER: &str =
+    "https://github.com/xyzMikah/Rustcord/releases/latest/download/RustcordInstaller.exe";
+const CURRENT: &str = env!("CARGO_PKG_VERSION");
+
+/// One check at a time.
+static BUSY: AtomicBool = AtomicBool::new(false);
+/// The version already installed this session, waiting for a restart.
+static INSTALLED: Mutex<Option<String>> = Mutex::new(None);
+
+/// Checks soon after start, then every six hours.
+pub fn start() {
+    let _ = std::thread::Builder::new()
+        .name("rustcord-updater".into())
+        .spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(30));
+            loop {
+                check(false);
+                std::thread::sleep(std::time::Duration::from_secs(6 * 3600));
+            }
+        });
+}
+
+/// Check for Updates.
+pub fn check_now() {
+    let _ = std::thread::Builder::new()
+        .name("rustcord-updater".into())
+        .spawn(|| check(true));
+}
+
+fn check(pressed: bool) {
+    if BUSY.swap(true, Relaxed) {
+        return;
+    }
+    let result = run(pressed);
+    BUSY.store(false, Relaxed);
+    if let Err(e) = result {
+        log::append_loader(&format!("event=update.failed error={e}"));
+        if pressed {
+            notify::send("Couldn't update Rustcord", &e);
+        }
+    }
+}
+
+fn run(pressed: bool) -> Result<(), String> {
+    let latest = latest()?;
+    let waiting = INSTALLED.lock().ok().and_then(|i| i.clone());
+    if waiting.as_deref() == Some(latest.as_str()) {
+        if pressed {
+            notify::send(
+                &format!("Rustcord {latest} is installed"),
+                "Restart Discord to start using it.",
+            );
+        }
+        return Ok(());
+    }
+    if !newer(&latest, CURRENT) {
+        log::append_loader(&format!("event=update.none latest={latest}"));
+        if pressed {
+            notify::send(
+                "Rustcord is up to date",
+                &format!("You have the newest version, {CURRENT}."),
+            );
+        }
+        return Ok(());
+    }
+    if !pressed && !toggles::get("rc.autoUpdate") {
+        notify::send(
+            &format!("Rustcord {latest} is out"),
+            "Open Rustcord's Updater page and press Check for Updates to install it.",
+        );
+        return Ok(());
+    }
+    install()?;
+    log::append_loader(&format!("event=update.installed version={latest}"));
+    if let Ok(mut i) = INSTALLED.lock() {
+        *i = Some(latest.clone());
+    }
+    if pressed || toggles::get("rc.updateNotify") {
+        notify::send(
+            &format!("Rustcord updated to {latest}"),
+            "Restart Discord to start using the new version.",
+        );
+    }
+    Ok(())
+}
+
+/// The newest release's version, without its `v`.
+fn latest() -> Result<String, String> {
+    let dir = std::env::temp_dir().join("rustcord-update");
+    let _ = std::fs::create_dir_all(&dir);
+    let file = dir.join("latest.json");
+    let _ = std::fs::remove_file(&file);
+    // A fresh address each time: Windows would otherwise answer from its cache.
+    crate::net::download(&format!("{LATEST}?t={}", stamp()), &file)
+        .map_err(|_| "Couldn't reach GitHub. Check your internet connection.".to_string())?;
+    let text = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
+    let json: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let tag = json
+        .get("tag_name")
+        .and_then(|t| t.as_str())
+        .ok_or("GitHub didn't say which version is newest.")?;
+    Ok(tag.trim_start_matches('v').to_owned())
+}
+
+/// Seconds since 1970, to make each address new.
+fn stamp() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// Whether version `a` is newer than `b`, number by number.
+fn newer(a: &str, b: &str) -> bool {
+    let parts = |v: &str| -> Vec<u64> {
+        v.split(['.', '-'])
+            .map(|p| p.parse().unwrap_or(0))
+            .collect()
+    };
+    parts(a) > parts(b)
+}
+
+/// Downloads the newest installer and runs it with `--update`.
+fn install() -> Result<(), String> {
+    let dir = std::env::temp_dir().join("rustcord-update");
+    let exe = dir.join("RustcordInstaller.exe");
+    let _ = std::fs::remove_file(&exe);
+    crate::net::download(&format!("{INSTALLER}?t={}", stamp()), &exe)
+        .map_err(|_| "Couldn't download the update.".to_string())?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let status = std::process::Command::new(&exe)
+            .arg("--update")
+            .creation_flags(CREATE_NO_WINDOW)
+            .status()
+            .map_err(|e| format!("Couldn't start the update: {e}"))?;
+        if !status.success() {
+            return Err(
+                "The update didn't install. Try again, or run the installer from the website."
+                    .into(),
+            );
+        }
+    }
+    let _ = std::fs::remove_file(&exe);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn versions() {
+        assert!(super::newer("0.1.1", "0.1.0"));
+        assert!(super::newer("0.10.0", "0.9.9"));
+        assert!(!super::newer("0.1.0", "0.1.0"));
+        assert!(!super::newer("0.0.9", "0.1.0"));
+    }
+}

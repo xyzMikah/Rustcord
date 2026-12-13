@@ -41,16 +41,14 @@ pub enum Block {
     /// required!" with one Restart button while a plugin that needs a
     /// restart differs from how Discord started.
     PluginsHeader,
-    /// Plugins: the "Manage plugin UI elements" row with its chevron.
-    ManagePluginUi,
-    /// Plugins: the search field and the two dropdowns.
+    /// Plugins: the search field and the filter dropdown.
     Filters,
     /// Plugins: the two-column grid of plugin cards.
     PluginGrid,
     /// A first-time hint, gone once a theme is switched on.
     UntilThemeOn(&'static Block),
-    /// Themes: a card for each of Rustcord's sample themes, two a row.
-    ThemeGrid(&'static [ThemeCard]),
+    /// Themes: a card for each theme file in the themes folder, two a row.
+    ThemeGrid,
 }
 
 #[derive(Clone, Copy)]
@@ -88,11 +86,91 @@ pub struct ThemeCard {
     pub description: &'static str,
 }
 
+/// Rustcord's own theme, as its card shows it.
+static RUSTCORD_RED: ThemeCard = ThemeCard {
+    id: "themes.rustcord-red",
+    name: "Rustcord Red",
+    authors: &[MK],
+    description: "The default Rustcord theme: deep near-black panels with a red accent on switches, buttons and highlights.",
+};
+
+/// The themes folder's cards, as last read.
+static THEME_CARDS: std::sync::Mutex<&'static [&'static ThemeCard]> =
+    std::sync::Mutex::new(&[&RUSTCORD_RED]);
+
+/// A card for every theme file in the themes folder.
+pub fn theme_cards() -> &'static [&'static ThemeCard] {
+    *THEME_CARDS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// Whether the Themes page has a card, and so a switch, for theme `id`.
 pub fn has_theme(id: &str) -> bool {
-    TABS.iter()
-        .flat_map(|t| t.blocks)
-        .any(|b| matches!(b, Block::ThemeGrid(cards) if cards.iter().any(|c| c.id == id)))
+    theme_cards().iter().any(|c| c.id == id)
+}
+
+/// Reads the themes folder again for the Themes page: `.toml` and `.css`
+/// files, named by their `name` or `@name`, or else their file name.
+pub fn read_theme_cards(dir: &std::path::Path) {
+    let mut files: Vec<_> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "toml" || x == "css"))
+        .collect();
+    files.sort();
+    let mut cards: Vec<&'static ThemeCard> = Vec::new();
+    for path in files {
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let stem = stem.strip_suffix(".theme").unwrap_or(stem);
+        let id = format!("themes.{stem}");
+        if id == RUSTCORD_RED.id {
+            cards.insert(0, &RUSTCORD_RED);
+            continue;
+        }
+        if cards.iter().any(|c| c.id == id) {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let (name, description) = theme_meta(&text, path.extension().is_some_and(|x| x == "css"));
+        let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
+        cards.push(Box::leak(Box::new(ThemeCard {
+            id: leak(id),
+            name: leak(name.unwrap_or_else(|| stem.replace(['-', '_'], " "))),
+            authors: &[],
+            description: leak(
+                description.unwrap_or_else(|| "A theme from your themes folder.".into()),
+            ),
+        })));
+    }
+    let cards: &'static [&'static ThemeCard] = Box::leak(cards.into_boxed_slice());
+    *THEME_CARDS.lock().unwrap_or_else(|e| e.into_inner()) = cards;
+}
+
+/// A theme's name and description: `name = ".."`/`description = ".."` in a
+/// `.toml`, or `@name`/`@description` in a `.css` file's first comment.
+fn theme_meta(text: &str, css: bool) -> (Option<String>, Option<String>) {
+    let mut name = None;
+    let mut description = None;
+    if css {
+        let head = text.split("*/").next().unwrap_or("");
+        for line in head.lines() {
+            let line = line.trim().trim_start_matches('*').trim();
+            if let Some(v) = line.strip_prefix("@name") {
+                name = Some(v.trim().to_string());
+            } else if let Some(v) = line.strip_prefix("@description") {
+                description = Some(v.trim().to_string());
+            }
+        }
+    } else if let Ok(table) = text.parse::<toml::Table>() {
+        let get = |k: &str| table.get(k).and_then(|v| v.as_str()).map(str::to_string);
+        name = get("name");
+        description = get("description");
+    }
+    let clean = |v: Option<String>| v.filter(|s| !s.is_empty());
+    (clean(name), clean(description))
 }
 
 /// Who made a theme or plugin, as Vencord's `Devs`: a name, a Discord id
@@ -140,8 +218,8 @@ const fn switch(
 }
 
 use Block::{
-    Banner, Buttons, Card, Divider, Filters, Heading, HeadingStrong, ManagePluginUi, PluginGrid,
-    PluginsHeader, QuickActions, Text, TextLarge,
+    Banner, Buttons, Card, Divider, Filters, Heading, HeadingStrong, PluginGrid, PluginsHeader,
+    QuickActions, Text, TextLarge,
 };
 
 pub const TAB_COUNT: usize = 5;
@@ -213,7 +291,7 @@ const HOME: &[Block] = &[
     switch(
         "rc.transparent",
         "Enable window transparency",
-        "A theme that supports transparency is required or this will do nothing. Stops the window from being resizable as a side effect",
+        "A theme that supports transparency is required or this will do nothing",
         false,
     ),
     switch(
@@ -239,7 +317,6 @@ const HOME: &[Block] = &[
 /// `tabs/plugins/index.tsx`.
 const PLUGINS: &[Block] = &[
     PluginsHeader,
-    ManagePluginUi,
     HeadingStrong("Filters"),
     Filters,
     HeadingStrong("Plugins"),
@@ -262,12 +339,7 @@ const THEMES: &[Block] = &[
     )),
     Heading("Local Themes"),
     QuickActions(&["rc-themes-folder", "rc-themes-reload", "rc-themes-quickcss"]),
-    Block::ThemeGrid(&[ThemeCard {
-        id: "themes.rustcord-red",
-        name: "Rustcord Red",
-        authors: &[MK],
-        description: "The default Rustcord theme: deep near-black panels with a red accent on switches, buttons and highlights.",
-    }]),
+    Block::ThemeGrid,
 ];
 
 /// `tabs/updater/index.tsx`.

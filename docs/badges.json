@@ -8,10 +8,6 @@
     "contributor": {
       "tooltip": "Rustcord Contributor",
       "image": "badges/contributor.png"
-    },
-    "supporter": {
-      "tooltip": "Rustcord Supporter",
-      "image": "badges/supporter.png"
     }
   },
   "users": {

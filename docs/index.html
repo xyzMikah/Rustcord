@@ -31,6 +31,7 @@
         <a class="button secondary" href="plugins.html">Browse Plugins</a>
         <a class="button secondary" href="https://github.com/xyzMikah/Rustcord">View on GitHub</a>
       </div>
+      <p class="users" id="users"></p>
     </section>
     <section class="features">
       <div class="feature"><h3>Easy Install</h3><p>One small installer: press Install and Discord reopens with Rustcord.</p></div>
@@ -55,5 +56,11 @@
     </span>
   </div>
 </footer>
+  <script>
+    fetch("https://abacus.jasoncameron.dev/get/xyzmikah-rustcord/users")
+      .then(r => r.json())
+      .then(d => { if (d.value > 0) document.getElementById("users").textContent = `${d.value.toLocaleString()} ${d.value === 1 ? "person uses" : "people use"} Rustcord`; })
+      .catch(() => {});
+  </script>
 </body>
 </html>

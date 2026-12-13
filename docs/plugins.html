@@ -62,7 +62,7 @@
   }
   plugins.sort((a, b) => a.name.localeCompare(b.name));
   document.getElementById("count").textContent =
-    `${plugins.length === 1 ? "1 plugin" : `${plugins.length} plugins`} for Rustcord so far, with more on the way. Turn them on in Rustcord's settings.`;
+    `${plugins.length === 1 ? "1 add-on" : `${plugins.length} add-ons`} for Rustcord so far, with more on the way. Themes download into Rustcord by themselves; turn add-ons on in Rustcord's settings.`;
   const make = (tag, cls, text) => {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -72,6 +72,7 @@
   const cards = plugins.map(p => {
     const card = make("article", "plugin");
     const title = make("h3", null, p.name);
+    if (p.type === "theme") title.append(make("span", "soon", "Theme"));
     if (p.status === "coming") title.append(make("span", "soon", "Coming soon"));
     card.append(title);
     const by = make("div", "by", "by ");

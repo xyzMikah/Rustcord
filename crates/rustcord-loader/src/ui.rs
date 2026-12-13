@@ -108,9 +108,8 @@ fn space_after(tab: &Tab, n: usize) -> f32 {
         Block::Switch(_) => 20.0,
         // The plugins page's cards and headings.
         Block::PluginsHeader => 8.0,
-        Block::ManagePluginUi => 20.0,
         Block::Filters => 20.0,
-        Block::PluginGrid | Block::ThemeGrid(_) => 0.0,
+        Block::PluginGrid | Block::ThemeGrid => 0.0,
         // `1em` under cards, quick actions, dividers and paragraphs.
         _ => 16.0,
     }
@@ -155,10 +154,13 @@ unsafe fn block_element(block: &'static Block) -> Option<Scratch> {
                 line.into_any()
             }
             Block::PluginsHeader => plugins_header()?,
-            Block::ManagePluginUi => manage_plugin_ui()?,
             Block::Filters => filters(),
             Block::PluginGrid => plugin_grid(),
-            Block::ThemeGrid(cards) => columns_grid(cards.iter().map(|c| move || theme_card(c))),
+            Block::ThemeGrid => columns_grid(
+                crate::pages::theme_cards()
+                    .iter()
+                    .map(|c| move || theme_card(c)),
+            ),
             Block::UntilThemeOn(hint) => {
                 if any_theme_on() {
                     return None;
@@ -896,58 +898,6 @@ unsafe fn plugins_header() -> Option<Scratch> {
     }
 }
 
-/// A card-like row with a title, a line under it and a chevron: Vencord's
-/// "Manage plugin UI elements".
-///
-/// # Safety
-/// Phoenix's UI thread, during a render.
-unsafe fn manage_plugin_ui() -> Option<Scratch> {
-    let f = ui_fns();
-    let action = actions::find("rc-plugins-ui")?;
-    // SAFETY: forwarded.
-    unsafe {
-        let mut area = action_hit_area(action)?;
-        let mut words = Div::column(f, &CALLER);
-        words.grow();
-        words.gap(2.0);
-        words.child(&mut heading_strong("Manage plugin UI elements"));
-        words.child(&mut styled(
-            "Allows you to hide buttons you don't like",
-            elements::WORDS_MUTED,
-            12.0,
-            400.0,
-            16.0,
-        ));
-
-        let mut face = Div::row(f, &CALLER);
-        face.align_center();
-        face.padding([16.0; 4]);
-        face.radius(8.0);
-        face.font(elements::WORDS_MUTED, 16.0, 400.0);
-        face.background(elements::RAISED_CARD);
-        face.border(elements::RAISED_CARD_EDGE);
-        face.hover_with(
-            Paint::Solid(elements::RAISED_CARD_HOVER),
-            1.0,
-            Some(elements::RAISED_CARD_EDGE_HOVER),
-        );
-        face.hover_text(elements::WORDS);
-        face.child(&mut words.into_any());
-        if let Some(mut chevron) = mana_icon("ChevronSmallRight", 24.0) {
-            face.child(&mut chevron);
-        }
-        face.child(&mut press_glow(action, 8.0, false));
-
-        let mut row = Div::column(f, &CALLER);
-        for mut layer in shadow(8.0, false) {
-            row.child(&mut layer);
-        }
-        row.child(&mut area);
-        row.child(&mut face.into_any());
-        Some(row.into_any())
-    }
-}
-
 /// A field: Vencord's input or select box, its words and an icon at the right.
 ///
 /// # Safety
@@ -1059,13 +1009,6 @@ unsafe fn filters() -> Scratch {
             select.child(&mut option_list(options));
         }
         row.child(&mut select.into_any());
-
-        let mut tags = Div::column(f, &CALLER);
-        tags.grow();
-        if let Some(mut dropdown) = field("rc-plugins-tags", "Filter by Tags", true, true) {
-            tags.child(&mut dropdown);
-        }
-        row.child(&mut tags.into_any());
         column.child(&mut row.into_any());
         column.into_any()
     }
@@ -1377,10 +1320,9 @@ unsafe fn theme_card(card: &'static crate::pages::ThemeCard) -> Option<Scratch> 
 
 /// Whether any theme card's switch is on.
 fn any_theme_on() -> bool {
-    crate::pages::TABS
+    crate::pages::theme_cards()
         .iter()
-        .flat_map(|t| t.blocks)
-        .any(|b| matches!(b, Block::ThemeGrid(cards) if cards.iter().any(|c| toggles::get(c.id))))
+        .any(|c| toggles::get(c.id))
 }
 
 /// The id of plugin `n`'s settings button.
@@ -1427,6 +1369,8 @@ unsafe fn popup() -> Option<Scratch> {
         match open {
             Modal::Restart => restart_popup(&mut contents),
             Modal::Plugin(n) => plugin_popup(&mut contents, PLUGINS.get(n)?),
+            Modal::NotificationLog => log_popup(&mut contents),
+            Modal::NotifySettings => notify_settings_popup(&mut contents),
         }
 
         let mut panel = Div::column(f, &CALLER);
@@ -1588,6 +1532,83 @@ unsafe fn plugin_popup(panel: &mut Div<'_>, plugin: &'static Plugin) {
             settings.child(item);
         }
         settings.child(&mut heading("Settings"));
+        panel.child(&mut settings.into_any());
+    }
+}
+
+/// How many notifications the log popup lists.
+const LOG_SHOWN: usize = 6;
+
+/// The Notification Log: the newest notifications, each with its title,
+/// words and when, then Clear Log.
+///
+/// # Safety
+/// Phoenix's UI thread, during a render.
+unsafe fn log_popup(panel: &mut Div<'_>) {
+    let f = ui_fns();
+    // SAFETY: forwarded.
+    unsafe {
+        popup_title(panel, "Notification Log", "rc-popup-close");
+        let entries = crate::notify::entries();
+        let mut list = Div::column(f, &CALLER);
+        list.padding([10.0, 0.0, 6.0, 0.0]);
+        list.gap(12.0);
+        if entries.is_empty() {
+            list.child(&mut styled(
+                "No notifications yet.",
+                elements::WORDS_MUTED,
+                14.0,
+                400.0,
+                18.0,
+            ));
+        }
+        for entry in entries.iter().take(LOG_SHOWN) {
+            let mut item = Div::column(f, &CALLER);
+            item.gap(2.0);
+            let mut top = Div::row(f, &CALLER);
+            top.align_center();
+            let mut title = Div::column(f, &CALLER);
+            title.grow();
+            title.child(&mut styled(entry.title, elements::WORDS, 15.0, 600.0, 20.0));
+            top.child(&mut title.into_any());
+            top.child(&mut styled(entry.when, elements::NOTE, 12.0, 400.0, 16.0));
+            item.child(&mut top.into_any());
+            if !entry.body.is_empty() {
+                item.child(&mut styled(
+                    entry.body,
+                    elements::WORDS_MUTED,
+                    14.0,
+                    400.0,
+                    18.0,
+                ));
+            }
+            list.child(&mut item.into_any());
+        }
+        panel.child(&mut list.into_any());
+        if !entries.is_empty() {
+            panel.child(&mut buttons(&["rc-log-clear"]));
+        }
+    }
+}
+
+/// Notification Settings: whether Rustcord's notifications show, and
+/// whether they are kept in the log.
+///
+/// # Safety
+/// Phoenix's UI thread, during a render.
+unsafe fn notify_settings_popup(panel: &mut Div<'_>) {
+    let f = ui_fns();
+    // SAFETY: forwarded.
+    unsafe {
+        popup_title(panel, "Notification Settings", "rc-popup-close");
+        let mut settings = Div::column(f, &CALLER);
+        settings.padding([12.0, 0.0, 0.0, 0.0]);
+        settings.gap(18.0);
+        for (key, title, description) in &toggles::NOTIFY_SWITCHES {
+            if let Some(mut row) = switch_row(key, title, Some(description)) {
+                settings.child(&mut row);
+            }
+        }
         panel.child(&mut settings.into_any());
     }
 }

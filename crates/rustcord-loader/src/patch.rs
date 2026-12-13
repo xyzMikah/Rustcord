@@ -29,6 +29,15 @@ pub fn apply(exe: &Path, build: &str) {
     crate::glass::install(base, &anchors);
     #[cfg(windows)]
     crate::themes::install(base, &anchors);
+    // Each waits on a thread of its own, after the loader lock is let go.
+    #[cfg(windows)]
+    {
+        crate::themes::watch();
+        crate::window::start();
+        crate::analytics::start(base);
+    }
+    crate::updater::start();
+    crate::addons::start();
 }
 
 fn load(exe: &Path, build: &str) -> Option<Anchors> {

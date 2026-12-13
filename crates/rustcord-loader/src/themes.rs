@@ -497,6 +497,8 @@ fn wanted() -> Option<BTreeMap<String, u32>> {
             let _ = std::fs::write(&sample, text);
         }
     }
+    // The Themes page lists what is in the folder now.
+    crate::pages::read_theme_cards(&dir);
     let palette = palette();
     let mut want = BTreeMap::new();
     let mut any = false;
@@ -550,6 +552,25 @@ fn wanted() -> Option<BTreeMap<String, u32>> {
                 e.replace('\n', " ")
             )),
         }
+    }
+    // QuickCSS last, over the themes, while Enable Custom CSS is on.
+    let quick = paths::data_dir().join("quickCss.css");
+    if toggles::get("rc.quickCss")
+        && quick.is_file()
+        && let Some(css) = css_theme(&quick, &dir)
+    {
+        if css.glass.is_some() {
+            glass = css.glass;
+            backdrop = css.backdrop.or(backdrop);
+        }
+        accent = css.accent.or(accent);
+        any |= !css.slots.is_empty();
+        slots.extend(css.slots);
+    }
+    // See-through only with "Enable window transparency" on, as Vencord's.
+    if !toggles::get("rc.transparent") {
+        glass = None;
+        backdrop = None;
     }
     crate::elements::set_see_through(glass.is_some());
     if let Ok(mut g) = GLASS.lock() {
@@ -744,7 +765,8 @@ fn fetch_imports(dir: &std::path::Path) {
         .into_iter()
         .flatten()
         .flatten()
-        .map(|e| e.path());
+        .map(|e| e.path())
+        .chain(Some(paths::data_dir().join("quickCss.css")));
     for path in files.filter(|p| p.extension().is_some_and(|x| x == "css")) {
         let Ok(text) = std::fs::read_to_string(&path) else {
             continue;
@@ -795,6 +817,41 @@ fn fetch_imports(dir: &std::path::Path) {
             ));
         }
     }
+}
+
+/// Applies changes to the themes folder and to QuickCSS as they are saved:
+/// looks a few times a second at when each file last changed.
+pub fn watch() {
+    fn stamp() -> Vec<(std::path::PathBuf, std::time::SystemTime)> {
+        let dir = paths::data_dir().join("themes");
+        let mut files: Vec<_> = std::fs::read_dir(&dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .chain(Some(paths::data_dir().join("quickCss.css")))
+            .filter_map(|p| {
+                let at = std::fs::metadata(&p).and_then(|m| m.modified()).ok()?;
+                Some((p, at))
+            })
+            .collect();
+        files.sort();
+        files
+    }
+    let _ = std::thread::Builder::new()
+        .name("rustcord-themes-watch".into())
+        .spawn(|| {
+            let mut last = stamp();
+            loop {
+                std::thread::sleep(std::time::Duration::from_millis(700));
+                let now = stamp();
+                if now != last {
+                    last = now;
+                    log::append_loader("event=themes.changed");
+                    refresh_later();
+                }
+            }
+        });
 }
 
 /// `refresh` from a thread of its own, so a click never waits on the disk.

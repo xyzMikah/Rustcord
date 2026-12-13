@@ -9,6 +9,17 @@ mod work;
 
 #[cfg(windows)]
 fn main() {
+    // Rustcord's updater runs the newest installer this way: no window, and
+    // Discord stays open; files in use are swapped for its next start.
+    if std::env::args().any(|a| a == "--update") {
+        std::process::exit(match work::install() {
+            Ok(_) => 0,
+            Err(e) => {
+                rustcord_shared::log::append_launch(&format!("event=update.failed error={e}"));
+                1
+            }
+        });
+    }
     gui::run();
 }
 

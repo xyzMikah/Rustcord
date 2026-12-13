@@ -79,7 +79,23 @@ enum Home {
     Page,
     /// In plugin `n`'s settings popup.
     PluginSettings(usize),
+    /// In the Notification Settings popup.
+    NotifySettings,
 }
+
+/// The Notification Settings popup's switches: key, title, description.
+pub const NOTIFY_SWITCHES: [(&str, &str, &str); 2] = [
+    (
+        "rc.notify.show",
+        "Show notifications",
+        "Show Rustcord's notifications, such as updates, in Windows' notification area",
+    ),
+    (
+        "rc.notify.log",
+        "Keep a notification log",
+        "Keep Rustcord's notifications in the Notification Log",
+    ),
+];
 
 #[derive(Clone, Copy)]
 struct Def {
@@ -102,14 +118,6 @@ fn all() -> impl Iterator<Item = Def> {
                 },
                 home: Home::Page,
             }],
-            Block::ThemeGrid(cards) => cards
-                .iter()
-                .map(|c| Def {
-                    id: c.id,
-                    restart: Restart::No,
-                    home: Home::Page,
-                })
-                .collect(),
             _ => Vec::new(),
         };
         ids
@@ -133,7 +141,19 @@ fn all() -> impl Iterator<Item = Def> {
         });
         core::iter::once(own).chain(settings)
     });
-    pages.chain(plugins)
+    let notify = NOTIFY_SWITCHES.iter().map(|(id, ..)| Def {
+        id,
+        restart: Restart::No,
+        home: Home::NotifySettings,
+    });
+    let plugins = plugins.chain(notify);
+    // Last, as the themes folder can change while Discord runs.
+    let themes = crate::pages::theme_cards().iter().map(|c| Def {
+        id: c.id,
+        restart: Restart::No,
+        home: Home::Page,
+    });
+    pages.chain(plugins).chain(themes)
 }
 
 static FLAGS: OnceLock<Mutex<config::Flags>> = OnceLock::new();
@@ -158,12 +178,27 @@ pub fn load() {
 }
 
 fn value(flags: &config::Flags, id: &str) -> bool {
-    flags.get(id).copied().unwrap_or(id == DEFAULT_ON)
+    flags.get(id).copied().unwrap_or(DEFAULT_ON.contains(&id))
 }
 
-/// The one switch on before it is ever set: Rustcord's own theme, so a
-/// fresh install looks like Rustcord.
-const DEFAULT_ON: &str = "themes.rustcord-red";
+/// The switches on before they are ever set: Rustcord's own theme, so a
+/// fresh install looks like Rustcord, and updates and notifications, as
+/// Vencord's are.
+const DEFAULT_ON: [&str; 5] = [
+    "themes.rustcord-red",
+    "rc.autoUpdate",
+    "rc.updateNotify",
+    "rc.notify.show",
+    "rc.notify.log",
+];
+
+/// Replaces every switch, as Import Settings does.
+pub fn replace_all(flags: config::Flags) {
+    if let Some(Ok(mut now)) = FLAGS.get().map(Mutex::lock) {
+        *now = flags;
+    }
+    redraw::all_windows();
+}
 
 /// A switch's saved value.
 pub fn get(id: &str) -> bool {
@@ -280,6 +315,10 @@ unsafe extern "C" fn clicked(data: *const AtomicUsize) {
     };
     // A switch in the open popup: the click was inside it, so it stays.
     if matches!((modal::current(), def.home), (Some(Modal::Plugin(open)), Home::PluginSettings(n)) if open == n)
+        || matches!(
+            (modal::current(), def.home),
+            (Some(Modal::NotifySettings), Home::NotifySettings)
+        )
     {
         modal::panel_clicked();
     }
@@ -289,6 +328,7 @@ unsafe extern "C" fn clicked(data: *const AtomicUsize) {
         (Some(Modal::Plugin(open)), Home::PluginSettings(n)) => {
             open == n && !modal::list_in_the_way()
         }
+        (Some(Modal::NotifySettings), Home::NotifySettings) => true,
         _ => false,
     };
     if !allowed {
@@ -309,8 +349,14 @@ unsafe extern "C" fn clicked(data: *const AtomicUsize) {
     }
     anim::run(anim::MOTION_MS + 20);
     #[cfg(windows)]
-    if def.id.starts_with(crate::themes::PREFIX) {
-        crate::themes::refresh_later();
+    match def.id {
+        id if id.starts_with(crate::themes::PREFIX) => crate::themes::refresh_later(),
+        "rc.quickCss" | "rc.transparent" => crate::themes::refresh_later(),
+        "rc.disableAnalytics" => {
+            let _ = std::thread::Builder::new().spawn(move || crate::analytics::set(checked));
+        }
+        "rc.nativeTitleBar" => crate::window::refresh_frame(),
+        _ => {}
     }
     if def.restart == Restart::Popup
         && differs(Restart::Popup)

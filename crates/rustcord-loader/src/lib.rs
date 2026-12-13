@@ -11,14 +11,20 @@
 //! released.
 
 mod actions;
+mod addons;
+#[cfg(windows)]
+mod analytics;
 mod anim;
 mod attach;
 #[cfg(windows)]
 mod backdrop;
+mod backup;
 mod elements;
 #[cfg(windows)]
 mod glass;
 mod modal;
+mod net;
+mod notify;
 mod pages;
 mod patch;
 mod pindms;
@@ -33,6 +39,9 @@ mod spawn;
 mod themes;
 mod toggles;
 mod ui;
+mod updater;
+#[cfg(windows)]
+mod window;
 
 use core::ffi::{c_int, c_void};
 

@@ -12,7 +12,14 @@ pub enum Modal {
     Restart,
     /// The settings of `plugins::PLUGINS[n]`.
     Plugin(usize),
+    /// Rustcord's notifications, newest first.
+    NotificationLog,
+    /// The Notification Settings switches.
+    NotifySettings,
 }
+
+const LOG: u8 = 254;
+const NOTIFY_SETTINGS: u8 = 253;
 
 /// 0 none, 1 restart, `2 + n` plugin `n`.
 static OPEN: AtomicU8 = AtomicU8::new(0);
@@ -51,6 +58,8 @@ fn decode(code: u8) -> Option<Modal> {
     match code {
         0 => None,
         1 => Some(Modal::Restart),
+        LOG => Some(Modal::NotificationLog),
+        NOTIFY_SETTINGS => Some(Modal::NotifySettings),
         n => Some(Modal::Plugin(usize::from(n - 2))),
     }
 }
@@ -78,6 +87,8 @@ pub fn open(modal: Modal) {
     let code = match modal {
         Modal::Restart => 1,
         Modal::Plugin(n) => 2 + n as u8,
+        Modal::NotificationLog => LOG,
+        Modal::NotifySettings => NOTIFY_SETTINGS,
     };
     set_menu(Menu::None);
     OPENED_AT.store(anim::now(), Relaxed);
@@ -108,7 +119,7 @@ pub fn dismiss() {
     }
     match current() {
         Some(Modal::Restart) => toggles::dismiss(),
-        Some(Modal::Plugin(_)) => close(),
+        Some(Modal::Plugin(_) | Modal::NotificationLog | Modal::NotifySettings) => close(),
         None => {}
     }
 }

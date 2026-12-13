@@ -269,7 +269,7 @@ unsafe fn reload(window: HWND) {
 }
 
 /// Phoenix's largest visible window of its own: the main one.
-fn find_target() -> HWND {
+pub(crate) fn find_target() -> HWND {
     unsafe extern "system" fn each(hwnd: HWND, out: LPARAM) -> i32 {
         // SAFETY: plain queries; `out` is the `(HWND, area)` `find_target` passed.
         unsafe {

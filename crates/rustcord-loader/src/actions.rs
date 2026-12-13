@@ -28,8 +28,6 @@ const QUICK_CSS: &str = "/* Rustcord QuickCSS.\n\
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// Drawn like Vencord's, but nothing is behind it yet: a click is logged.
-    Inert,
     Relaunch,
     OpenFolder,
     OpenThemes,
@@ -56,6 +54,12 @@ pub enum Kind {
     FocusSearch,
     /// Anywhere on a popup's panel: keeps the scrim from closing it.
     Panel,
+    NotificationLog,
+    NotifySettings,
+    ClearLog,
+    CheckUpdates,
+    Import,
+    Export,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -104,12 +108,12 @@ const fn popup(id: &'static str, label: &'static str, kind: Kind) -> Action {
 use Icon::{Mana, Picture};
 
 /// Every button, so a click can name its action by position.
-pub static ACTIONS: [Action; 27] = [
+pub static ACTIONS: [Action; 26] = [
     page(
         "rc-qa-log",
         "Notification Log",
         Some(Mana("Transcript")),
-        Kind::Inert,
+        Kind::NotificationLog,
     ),
     page(
         "rc-qa-quickcss",
@@ -139,9 +143,14 @@ pub static ACTIONS: [Action; 27] = [
         "rc-notify-settings",
         "Notification Settings",
         None,
-        Kind::Inert,
+        Kind::NotifySettings,
     ),
-    page("rc-notify-log", "View Notification Log", None, Kind::Inert),
+    page(
+        "rc-notify-log",
+        "View Notification Log",
+        None,
+        Kind::NotificationLog,
+    ),
     page("rc-donate", "Donate", Some(Mana("Heart")), Kind::Donate),
     page(
         "rc-themes-folder",
@@ -167,24 +176,29 @@ pub static ACTIONS: [Action; 27] = [
         None,
         Kind::ViewSource,
     ),
-    page("rc-update-check", "Check for Updates", None, Kind::Inert),
-    page("rc-backup-import", "Import Settings", None, Kind::Inert),
-    page("rc-backup-export", "Export Settings", None, Kind::Inert),
+    page(
+        "rc-update-check",
+        "Check for Updates",
+        None,
+        Kind::CheckUpdates,
+    ),
+    page("rc-backup-import", "Import Settings", None, Kind::Import),
+    page("rc-backup-export", "Export Settings", None, Kind::Export),
     // The restart popup.
     popup("rc-restart-now", "Restart now", Kind::Relaunch),
     popup("rc-restart-later", "Later!", Kind::DismissRestart),
     popup("rc-restart-close", "", Kind::DismissRestart),
     // The Plugins page.
     page("rc-plugins-restart", "Restart", None, Kind::Relaunch),
-    page("rc-plugins-ui", "", None, Kind::Inert),
     page("rc-plugins-search", "", None, Kind::FocusSearch),
     page("rc-plugins-filter", "", None, Kind::UnfoldFilter),
-    page("rc-plugins-tags", "", None, Kind::Inert),
     page("rc-plugin-0", "", None, Kind::PluginSettings(0)),
     // A plugin's settings popup.
     popup("rc-popup-close", "", Kind::ClosePopup),
     popup("rc-popup-unfold", "", Kind::Unfold),
     popup("rc-popup-panel", "", Kind::Panel),
+    // The notification popups.
+    popup("rc-log-clear", "Clear Log", Kind::ClearLog),
 ];
 
 /// The options of PinDMs' Pin Order, by position; looked up by `choose`.
@@ -342,6 +356,12 @@ unsafe extern "C" fn clicked(data: *const AtomicUsize) {
     match action.kind {
         Kind::DismissRestart => toggles::dismiss(),
         Kind::PluginSettings(n) => modal::open(Modal::Plugin(n)),
+        Kind::NotificationLog => modal::open(Modal::NotificationLog),
+        Kind::NotifySettings => modal::open(Modal::NotifySettings),
+        Kind::ClearLog => crate::notify::clear(),
+        Kind::CheckUpdates => crate::updater::check_now(),
+        Kind::Import => crate::backup::import(),
+        Kind::Export => crate::backup::export(),
         Kind::ClosePopup => modal::close(),
         Kind::Unfold => modal::set_choosing(!modal::choosing()),
         Kind::Choose(key, option) => {
@@ -357,7 +377,6 @@ unsafe extern "C" fn clicked(data: *const AtomicUsize) {
         #[cfg(windows)]
         Kind::ReloadThemes => crate::themes::refresh_later(),
         Kind::Panel => {}
-        Kind::Inert => {}
         #[cfg(windows)]
         kind => {
             std::thread::spawn(move || run(kind));
@@ -375,8 +394,7 @@ fn run(kind: Kind) {
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
     let result = match kind {
-        Kind::Inert
-        | Kind::DismissRestart
+        Kind::DismissRestart
         | Kind::PluginSettings(_)
         | Kind::ClosePopup
         | Kind::Unfold
@@ -385,7 +403,13 @@ fn run(kind: Kind) {
         | Kind::SetFilter(_)
         | Kind::FocusSearch
         | Kind::ReloadThemes
-        | Kind::Panel => return,
+        | Kind::Panel
+        | Kind::NotificationLog
+        | Kind::NotifySettings
+        | Kind::ClearLog
+        | Kind::CheckUpdates
+        | Kind::Import
+        | Kind::Export => return,
         Kind::EditQuickCss => edit_quick_css(),
         Kind::OpenThemes => {
             let themes = paths::data_dir().join("themes");
