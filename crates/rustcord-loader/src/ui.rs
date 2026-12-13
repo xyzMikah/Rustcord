@@ -1550,12 +1550,7 @@ unsafe fn update_status() -> Option<Scratch> {
     use crate::updater::Status;
     let f = ui_fns();
     let (line, colour, busy, restart) = match crate::updater::status() {
-        Status::Idle => (
-            "Rustcord checks for updates by itself when Discord starts and every few hours.",
-            elements::WORDS_MUTED,
-            false,
-            false,
-        ),
+        Status::Idle => ("", elements::WORDS_MUTED, false, false),
         Status::Busy(w) => (w, elements::WORDS, true, false),
         Status::Done(w) => (w, elements::WORDS_MUTED, false, false),
         Status::Restart(w) => (w, elements::WORDS, false, true),
@@ -1565,7 +1560,9 @@ unsafe fn update_status() -> Option<Scratch> {
     unsafe {
         let mut column = Div::column(f, &CALLER);
         column.gap(10.0);
-        column.child(&mut styled(line, colour, 14.0, 500.0, 18.0));
+        if !line.is_empty() {
+            column.child(&mut styled(line, colour, 14.0, 500.0, 18.0));
+        }
         if busy {
             // Keep the bar moving while there is work.
             crate::anim::run(200);

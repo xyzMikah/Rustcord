@@ -3,7 +3,7 @@
 <h1 align="center"><img src="assets/icons/rustcord-logo.png" width="40" alt=""> Rustcord</h1>
 
 <p align="center">The Discord mod for Discord's new desktop app, written in Rust.<br>
-<a href="https://xyzmikah.github.io/Rustcord/RustcordInstaller.exe"><b>Download</b></a> · <a href="https://xyzmikah.github.io/Rustcord/plugins.html">Plugins</a> · <a href="https://xyzmikah.github.io/Rustcord/faq.html">Support &amp; FAQ</a></p>
+<a href="https://github.com/xyzMikah/Rustcord/releases/latest/download/RustcordInstaller.exe"><b>Download</b></a> · <a href="https://xyzmikah.github.io/Rustcord/plugins.html">Plugins</a> · <a href="https://xyzmikah.github.io/Rustcord/faq.html">Support &amp; FAQ</a></p>
 
 ## Features
 
@@ -14,7 +14,7 @@
 
 ## Install
 
-1. Download [`RustcordInstaller.exe`](https://xyzmikah.github.io/Rustcord/RustcordInstaller.exe).
+1. Download [`RustcordInstaller.exe`](https://github.com/xyzMikah/Rustcord/releases/latest/download/RustcordInstaller.exe).
 2. Run it and press **Install**. Discord closes and reopens with Rustcord.
 3. Find Rustcord in Discord's settings.
 
