@@ -191,7 +191,7 @@ pub struct Author {
 pub const KEMO: Author = Author {
     name: "kemo",
     id: 715_746_190_813_298_788,
-    avatar: "https://cdn.discordapp.com/embed/avatars/5.png",
+    avatar: "https://cdn.discordapp.com/avatars/715746190813298788/278261a89de6092706585b13b3adab0c.png?size=64",
 };
 
 pub const MK: Author = Author {
