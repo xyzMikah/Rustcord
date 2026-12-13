@@ -12,6 +12,10 @@
     "mk": {
       "tooltip": "Mk",
       "image": "badges/users/1339266314161750089.png"
+    },
+    "yuri": {
+      "tooltip": "Yuri!",
+      "image": "badges/users/1291253360984326256.png"
     }
   },
   "users": {
@@ -31,6 +35,9 @@
     ],
     "715746190813298788": [
       "contributor"
+    ],
+    "1291253360984326256": [
+      "yuri"
     ]
   }
 }
