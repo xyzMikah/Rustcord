@@ -45,10 +45,10 @@ Discord's new desktop app on Windows. Not the old Electron app, the browser or m
 
 Badges show on your Discord profile for everyone using Rustcord.
 
-| Badge | Who gets it |
-|---|---|
-| <img src="docs/badges/contributor.png" width="20"> Contributor | Anyone who makes a plugin or theme for Rustcord gets the RC badge, automatically once it's added |
-| Supporter | People who [support Rustcord](https://github.com/sponsors/xyzMikah) get a badge with their own picture; send it with a [badge request](https://github.com/xyzMikah/Rustcord/issues/new?template=badge.yml) |
+| | Badge | Who gets it |
+|:---:|---|---|
+| <img src="docs/badges/contributor.png" width="24" alt=""> | **Contributor** | Anyone whose plugin or theme is approved and added gets the RC badge |
+| | **Supporter** | People who [support Rustcord](https://github.com/sponsors/xyzMikah) get a badge with a picture they choose; send it with a [badge request](https://github.com/xyzMikah/Rustcord/issues/new?template=badge.yml) |
 
 ## Credits
 

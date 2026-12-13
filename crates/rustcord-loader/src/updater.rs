@@ -47,6 +47,23 @@ fn set(status: Status) {
     crate::redraw::all_windows();
 }
 
+/// The newest release's notes, for "What's new": its version and lines.
+static NOTES: Mutex<Option<(&'static str, &'static [&'static str])>> = Mutex::new(None);
+
+/// What's new in the newest release, once Rustcord has asked GitHub.
+pub fn notes() -> Option<(&'static str, &'static [&'static str])> {
+    *NOTES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// A release's notes as plain lines: list items only, without Markdown.
+fn note_lines(body: &str) -> Vec<String> {
+    body.lines()
+        .map(str::trim)
+        .filter_map(|l| l.strip_prefix("- ").or_else(|| l.strip_prefix("* ")))
+        .map(|l| l.replace("**", "").replace('`', ""))
+        .collect()
+}
+
 fn words(text: String) -> &'static str {
     Box::leak(text.into_boxed_str())
 }
@@ -56,7 +73,7 @@ pub fn start() {
     let _ = std::thread::Builder::new()
         .name("rustcord-updater".into())
         .spawn(|| {
-            std::thread::sleep(std::time::Duration::from_secs(30));
+            std::thread::sleep(std::time::Duration::from_secs(5));
             loop {
                 check(false);
                 std::thread::sleep(std::time::Duration::from_secs(6 * 3600));
@@ -157,7 +174,14 @@ fn latest() -> Result<String, String> {
         .get("tag_name")
         .and_then(|t| t.as_str())
         .ok_or("GitHub didn't say which version is newest.")?;
-    Ok(tag.trim_start_matches('v').to_owned())
+    let version = tag.trim_start_matches('v').to_owned();
+    let body = json.get("body").and_then(|b| b.as_str()).unwrap_or("");
+    let lines: Vec<&'static str> = note_lines(body).into_iter().map(words).collect();
+    if let Ok(mut n) = NOTES.lock() {
+        *n = Some((words(version.clone()), Box::leak(lines.into_boxed_slice())));
+    }
+    crate::redraw::all_windows();
+    Ok(version)
 }
 
 /// Seconds since 1970, to make each address new.
@@ -218,5 +242,11 @@ mod tests {
         assert!(super::newer("0.10.0", "0.9.9"));
         assert!(!super::newer("0.1.0", "0.1.0"));
         assert!(!super::newer("0.0.9", "0.1.0"));
+    }
+
+    #[test]
+    fn notes() {
+        let lines = super::note_lines("Intro\n\n- **Updates:** faster\n- Fixed `x`\nOutro");
+        assert_eq!(lines, ["Updates: faster", "Fixed x"]);
     }
 }

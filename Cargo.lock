@@ -134,7 +134,7 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "rustcord-cli"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "iced-x86",
  "rustcord-launcher",
@@ -144,7 +144,7 @@ dependencies = [
 
 [[package]]
 name = "rustcord-hook"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "iced-x86",
  "thiserror",
@@ -153,7 +153,7 @@ dependencies = [
 
 [[package]]
 name = "rustcord-installer"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "rustcord-launcher",
  "rustcord-shared",
@@ -162,7 +162,7 @@ dependencies = [
 
 [[package]]
 name = "rustcord-launcher"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "rustcord-hook",
  "rustcord-shared",
@@ -176,7 +176,7 @@ dependencies = [
 
 [[package]]
 name = "rustcord-loader"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "rustcord-hook",
  "rustcord-shared",
@@ -188,11 +188,11 @@ dependencies = [
 
 [[package]]
 name = "rustcord-shared"
-version = "0.2.1"
+version = "0.2.2"
 
 [[package]]
 name = "rustcord-shim"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "rustcord-hook",
  "rustcord-launcher",
@@ -202,7 +202,7 @@ dependencies = [
 
 [[package]]
 name = "rustcord-sigs"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "iced-x86",
  "memchr",

@@ -1550,7 +1550,12 @@ unsafe fn update_status() -> Option<Scratch> {
     use crate::updater::Status;
     let f = ui_fns();
     let (line, colour, busy, restart) = match crate::updater::status() {
-        Status::Idle => return None,
+        Status::Idle => (
+            "Rustcord checks for updates by itself when Discord starts and every few hours.",
+            elements::WORDS_MUTED,
+            false,
+            false,
+        ),
         Status::Busy(w) => (w, elements::WORDS, true, false),
         Status::Done(w) => (w, elements::WORDS_MUTED, false, false),
         Status::Restart(w) => (w, elements::WORDS, false, true),
@@ -1581,7 +1586,45 @@ unsafe fn update_status() -> Option<Scratch> {
         if restart {
             column.child(&mut buttons(&["rc-update-restart"]));
         }
+        // What's new in the newest release, from its GitHub notes.
+        if let Some((version, lines)) = crate::updater::notes()
+            && !lines.is_empty()
+        {
+            let mut notes = Div::column(f, &CALLER);
+            notes.gap(6.0);
+            notes.padding([14.0, 16.0, 14.0, 16.0]);
+            notes.radius(8.0);
+            notes.background(elements::RAISED_CARD);
+            notes.border(elements::RAISED_CARD_EDGE);
+            notes.child(&mut styled(
+                whats_new(version),
+                elements::WORDS,
+                16.0,
+                700.0,
+                22.0,
+            ));
+            for line in lines {
+                notes.child(&mut styled(line, elements::WORDS_MUTED, 14.0, 400.0, 19.0));
+            }
+            column.child(&mut notes.into_any());
+        }
         Some(column.into_any())
+    }
+}
+
+/// "What's new in Rustcord <version>", made once per version.
+fn whats_new(version: &'static str) -> &'static str {
+    use std::sync::Mutex;
+    static MADE: Mutex<Option<(&'static str, &'static str)>> = Mutex::new(None);
+    let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
+    match *made {
+        Some((v, title)) if v == version => title,
+        _ => {
+            let title: &'static str =
+                Box::leak(format!("What's new in Rustcord {version}").into_boxed_str());
+            *made = Some((version, title));
+            title
+        }
     }
 }
 
