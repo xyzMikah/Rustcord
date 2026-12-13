@@ -161,6 +161,7 @@ unsafe fn block_element(block: &'static Block) -> Option<Scratch> {
                     .iter()
                     .map(|c| move || theme_card(c)),
             ),
+            Block::UpdateStatus => update_status()?,
             Block::UntilThemeOn(hint) => {
                 if any_theme_on() {
                     return None;
@@ -1533,6 +1534,54 @@ unsafe fn plugin_popup(panel: &mut Div<'_>, plugin: &'static Plugin) {
         }
         settings.child(&mut heading("Settings"));
         panel.child(&mut settings.into_any());
+    }
+}
+
+/// The share of the track the moving bar takes, and how long one sweep is.
+const BAR: f32 = 0.32;
+const SWEEP_MS: u64 = 1300;
+
+/// What the updater is doing or found: the words, and while it works an
+/// accent bar sweeping along a track; once an update is in, Restart Discord.
+///
+/// # Safety
+/// Phoenix's UI thread, during a render.
+unsafe fn update_status() -> Option<Scratch> {
+    use crate::updater::Status;
+    let f = ui_fns();
+    let (line, colour, busy, restart) = match crate::updater::status() {
+        Status::Idle => return None,
+        Status::Busy(w) => (w, elements::WORDS, true, false),
+        Status::Done(w) => (w, elements::WORDS_MUTED, false, false),
+        Status::Restart(w) => (w, elements::WORDS, false, true),
+        Status::Failed(w) => (w, elements::accent(), false, false),
+    };
+    // SAFETY: forwarded.
+    unsafe {
+        let mut column = Div::column(f, &CALLER);
+        column.gap(10.0);
+        column.child(&mut styled(line, colour, 14.0, 500.0, 18.0));
+        if busy {
+            // Keep the bar moving while there is work.
+            crate::anim::run(200);
+            let t = (crate::anim::now() % SWEEP_MS) as f32 / SWEEP_MS as f32;
+            let left = -BAR + t * (1.0 + BAR);
+            let mut bar = Div::new(f, &CALLER);
+            bar.inset_fraction([0.0, (1.0 - left - BAR).max(0.0), 0.0, left.max(0.0)]);
+            bar.radius(3.0);
+            bar.background(elements::accent());
+            let mut track = Div::new(f, &CALLER);
+            track.height(6.0);
+            track.radius(3.0);
+            track.clip();
+            track.background(elements::LINE);
+            track.child(&mut bar.into_any());
+            column.child(&mut track.into_any());
+        }
+        if restart {
+            column.child(&mut buttons(&["rc-update-restart"]));
+        }
+        Some(column.into_any())
     }
 }
 

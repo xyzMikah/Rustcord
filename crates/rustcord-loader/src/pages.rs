@@ -45,6 +45,9 @@ pub enum Block {
     Filters,
     /// Plugins: the two-column grid of plugin cards.
     PluginGrid,
+    /// Updater: what Check for Updates is doing or found, with a moving bar
+    /// while it works.
+    UpdateStatus,
     /// A first-time hint, gone once a theme is switched on.
     UntilThemeOn(&'static Block),
     /// Themes: a card for each theme file in the themes folder, two a row.
@@ -362,6 +365,7 @@ const UPDATER: &[Block] = &[
     Heading("Updates"),
     Text(&[concat!("Installed version ", env!("CARGO_PKG_VERSION"))]),
     Buttons(&["rc-update-check"]),
+    Block::UpdateStatus,
 ];
 
 /// `tabs/sync/BackupAndRestoreTab.tsx`.

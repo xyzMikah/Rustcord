@@ -108,7 +108,7 @@ const fn popup(id: &'static str, label: &'static str, kind: Kind) -> Action {
 use Icon::{Mana, Picture};
 
 /// Every button, so a click can name its action by position.
-pub static ACTIONS: [Action; 26] = [
+pub static ACTIONS: [Action; 27] = [
     page(
         "rc-qa-log",
         "Notification Log",
@@ -199,6 +199,7 @@ pub static ACTIONS: [Action; 26] = [
     popup("rc-popup-panel", "", Kind::Panel),
     // The notification popups.
     popup("rc-log-clear", "Clear Log", Kind::ClearLog),
+    page("rc-update-restart", "Restart Discord", None, Kind::Relaunch),
 ];
 
 /// The options of PinDMs' Pin Order, by position; looked up by `choose`.

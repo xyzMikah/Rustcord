@@ -21,6 +21,35 @@ const CURRENT: &str = env!("CARGO_PKG_VERSION");
 static BUSY: AtomicBool = AtomicBool::new(false);
 /// The version already installed this session, waiting for a restart.
 static INSTALLED: Mutex<Option<String>> = Mutex::new(None);
+/// What the Updater page shows under Check for Updates.
+static STATUS: Mutex<Status> = Mutex::new(Status::Idle);
+
+/// The updater's state, for the Updater page.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    /// Nothing to show yet.
+    Idle,
+    /// Working: the words to show, with a moving bar.
+    Busy(&'static str),
+    /// Done: the words to show.
+    Done(&'static str),
+    /// A new version is in place, waiting for Discord to restart.
+    Restart(&'static str),
+    Failed(&'static str),
+}
+
+pub fn status() -> Status {
+    *STATUS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn set(status: Status) {
+    *STATUS.lock().unwrap_or_else(|e| e.into_inner()) = status;
+    crate::redraw::all_windows();
+}
+
+fn words(text: String) -> &'static str {
+    Box::leak(text.into_boxed_str())
+}
 
 /// Checks soon after start, then every six hours.
 pub fn start() {
@@ -46,9 +75,11 @@ fn check(pressed: bool) {
     if BUSY.swap(true, Relaxed) {
         return;
     }
+    set(Status::Busy("Checking for updates..."));
     let result = run(pressed);
     BUSY.store(false, Relaxed);
     if let Err(e) = result {
+        set(Status::Failed(words(e.clone())));
         log::append_loader(&format!("event=update.failed error={e}"));
         if pressed {
             notify::send("Couldn't update Rustcord", &e);
@@ -60,6 +91,9 @@ fn run(pressed: bool) -> Result<(), String> {
     let latest = latest()?;
     let waiting = INSTALLED.lock().ok().and_then(|i| i.clone());
     if waiting.as_deref() == Some(latest.as_str()) {
+        set(Status::Restart(words(format!(
+            "Rustcord {latest} is installed. Restart Discord to start using it."
+        ))));
         if pressed {
             notify::send(
                 &format!("Rustcord {latest} is installed"),
@@ -70,6 +104,9 @@ fn run(pressed: bool) -> Result<(), String> {
     }
     if !newer(&latest, CURRENT) {
         log::append_loader(&format!("event=update.none latest={latest}"));
+        set(Status::Done(words(format!(
+            "You're up to date: Rustcord {CURRENT} is the newest version."
+        ))));
         if pressed {
             notify::send(
                 "Rustcord is up to date",
@@ -79,13 +116,19 @@ fn run(pressed: bool) -> Result<(), String> {
         return Ok(());
     }
     if !pressed && !toggles::get("rc.autoUpdate") {
+        set(Status::Done(words(format!(
+            "Rustcord {latest} is out. Press Check for Updates to install it."
+        ))));
         notify::send(
             &format!("Rustcord {latest} is out"),
             "Open Rustcord's Updater page and press Check for Updates to install it.",
         );
         return Ok(());
     }
-    install()?;
+    install(&latest)?;
+    set(Status::Restart(words(format!(
+        "Updated to Rustcord {latest}. Restart Discord to start using it."
+    ))));
     log::append_loader(&format!("event=update.installed version={latest}"));
     if let Ok(mut i) = INSTALLED.lock() {
         *i = Some(latest.clone());
@@ -135,12 +178,18 @@ fn newer(a: &str, b: &str) -> bool {
 }
 
 /// Downloads the newest installer and runs it with `--update`.
-fn install() -> Result<(), String> {
+fn install(version: &str) -> Result<(), String> {
+    set(Status::Busy(words(format!(
+        "Downloading Rustcord {version}..."
+    ))));
     let dir = std::env::temp_dir().join("rustcord-update");
     let exe = dir.join("RustcordInstaller.exe");
     let _ = std::fs::remove_file(&exe);
     crate::net::download(&format!("{INSTALLER}?t={}", stamp()), &exe)
         .map_err(|_| "Couldn't download the update.".to_string())?;
+    set(Status::Busy(words(format!(
+        "Installing Rustcord {version}..."
+    ))));
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
