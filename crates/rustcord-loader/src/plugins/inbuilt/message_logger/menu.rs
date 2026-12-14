@@ -177,9 +177,8 @@ unsafe extern "C" fn on_entries(
 }
 
 unsafe extern "C" fn on_sections(menu: usize, sections: usize, a3: usize, a4: usize) -> usize {
-    if let Some((id, channel)) = BUILDING.with(|b| b.take()) {
+    if let Some((id, _channel)) = BUILDING.with(|b| b.take()) {
         let rows = std::panic::catch_unwind(|| rows(id)).unwrap_or_default();
-        rlog::append_loader(&format!("event=messagelogger.menu id={id} channel={channel} rows={}", rows.len()));
         if !rows.is_empty() && super::on() && crate::settings::ui_ready() {
             TARGET_ID.store(id as usize, Relaxed);
             // SAFETY: Phoenix's UI thread, inside its menu build; `sections`
@@ -286,7 +285,6 @@ unsafe extern "C" fn clicked(data: *const usize, _: *const c_void, _: *mut c_voi
         return;
     };
     let id = TARGET_ID.load(Relaxed) as u64;
-    rlog::append_loader(&format!("event=messagelogger.menu_click act={act:?}"));
     let _ = std::panic::catch_unwind(|| match act {
         Act::ClearMessage => super::clear_message(id),
         Act::ToggleHighlight => super::toggle_real(id),

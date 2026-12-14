@@ -36,25 +36,6 @@ const RED_TOKENS: [&str; 6] = [
     "embed-title",
 ];
 
-/// How often the early id matched the row's id, logged now and then.
-fn check_early(early: u64, id: u64) {
-    use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
-    static SAME: AtomicU64 = AtomicU64::new(0);
-    static OTHER: AtomicU64 = AtomicU64::new(0);
-    if id == 0 {
-        return;
-    }
-    let n = if early == id { &SAME } else { &OTHER };
-    let total = n.fetch_add(1, Relaxed) + 1;
-    if total.is_power_of_two() && total >= 8 {
-        rlog::append_loader(&format!(
-            "event=messagelogger.early same={} other={}",
-            SAME.load(Relaxed),
-            OTHER.load(Relaxed)
-        ));
-    }
-}
-
 const ROW: (usize, &[u8]) = (
     0xc02fcd0,
     &[
@@ -226,11 +207,7 @@ unsafe extern "C" fn on_row(
     let ret = unsafe { original(out, a2, a3, a4, a5, a6, a7, a8, a9, a10) };
     EDITED.with(|e| e.set(outer_edited));
     crate::themes::restore_tokens(saved);
-    let id = ROW_ID.with(|r| r.replace(outer));
-    check_early(early, id);
-    if id != 0 && super::on() && crate::settings::ui_ready() && super::is_deleted(id) {
-        log_once(id);
-    }
+    ROW_ID.with(|r| r.set(outer));
     ret
 }
 
@@ -317,15 +294,3 @@ fn leaked(id: u64, n: usize, text: &str) -> &'static str {
         .or_insert_with(|| Box::leak(text.to_owned().into_boxed_str()))
 }
 
-/// Notes the first time each deleted message is painted.
-fn log_once(id: u64) {
-    use std::sync::Mutex;
-    static PAINTED: Mutex<Vec<u64>> = Mutex::new(Vec::new());
-    let Ok(mut painted) = PAINTED.lock() else {
-        return;
-    };
-    if !painted.contains(&id) {
-        painted.push(id);
-        rlog::append_loader("event=messagelogger.paint");
-    }
-}

@@ -80,9 +80,7 @@ pub fn install(base: usize) {
 #[unsafe(no_mangle)]
 extern "C" fn rc_ml_keep_local(a: u64, b: u64) -> bool {
     super::guarded(|| {
-        let keep = super::keeps_own(a) || super::keeps_own(b);
-        rlog::append_loader(&format!("event=messagelogger.own a={a} b={b} keep={keep}"));
-        keep
+        super::keeps_own(a) || super::keeps_own(b)
     })
     .unwrap_or(false)
 }

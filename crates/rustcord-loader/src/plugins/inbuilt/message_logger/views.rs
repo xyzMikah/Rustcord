@@ -74,7 +74,7 @@ pub fn install(base: usize) {
 ///
 /// # Safety
 /// The pointers are Phoenix's `&str`s for this call.
-unsafe fn kept(which: &str, name: *const u8, len: usize, json: *const u8, json_len: usize) -> bool {
+unsafe fn kept(_which: &str, name: *const u8, len: usize, json: *const u8, json_len: usize) -> bool {
     if !(len == 14 || len == 19) || name.is_null() || json.is_null() {
         return false;
     }
@@ -93,11 +93,6 @@ unsafe fn kept(which: &str, name: *const u8, len: usize, json: *const u8, json_l
     };
     super::guarded(|| {
         let deleted = mlog::parse_delete(json)?;
-        let marked = deleted.ids.iter().filter(|&&id| super::is_deleted(id)).count();
-        rlog::append_loader(&format!(
-            "event=messagelogger.view hook={which} marked={marked} of={}",
-            deleted.ids.len()
-        ));
         Some(super::keeps_all(&deleted.ids))
     })
     .flatten()
