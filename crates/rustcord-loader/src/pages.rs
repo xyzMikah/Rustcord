@@ -79,14 +79,13 @@ pub static CALLER: Location = Location {
     col: 1,
 };
 
-/// Vencord's `ThemeCard`: a theme file in the themes folder, its name,
-/// author and description, and the switch that turns it on.
+/// Vencord's `ThemeCard`: a theme file in the themes folder, its name and
+/// author, and the switch that turns it on.
 pub struct ThemeCard {
     /// The switch's key: `themes.` and the file's name without `.toml`.
     pub id: &'static str,
     pub name: &'static str,
     pub authors: &'static [Author],
-    pub description: &'static str,
 }
 
 /// Rustcord's own theme, as its card shows it.
@@ -94,7 +93,6 @@ static RUSTCORD_RED: ThemeCard = ThemeCard {
     id: "themes.rustcord-red",
     name: "Rustcord Red",
     authors: &[MK],
-    description: "Wine-dark red, a crimson accent, violet links.",
 };
 
 /// Rustcord's blue theme.
@@ -102,7 +100,6 @@ static RUSTCORD_BLUE: ThemeCard = ThemeCard {
     id: "themes.rustcord-blue",
     name: "Rustcord Blue",
     authors: &[MK],
-    description: "Deep navy, an azure accent, cyan links.",
 };
 
 /// The themes folder's cards, as last read.
@@ -150,43 +147,32 @@ pub fn read_theme_cards(dir: &std::path::Path) {
             continue;
         }
         let text = std::fs::read_to_string(&path).unwrap_or_default();
-        let (name, description) = theme_meta(&text, path.extension().is_some_and(|x| x == "css"));
+        let name = theme_name(&text, path.extension().is_some_and(|x| x == "css"));
         let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
         cards.push(Box::leak(Box::new(ThemeCard {
             id: leak(id),
             name: leak(name.unwrap_or_else(|| stem.replace(['-', '_'], " "))),
             authors: &[],
-            description: leak(
-                description.unwrap_or_else(|| "A theme from your themes folder.".into()),
-            ),
         })));
     }
     let cards: &'static [&'static ThemeCard] = Box::leak(cards.into_boxed_slice());
     *THEME_CARDS.lock().unwrap_or_else(|e| e.into_inner()) = cards;
 }
 
-/// A theme's name and description: `name = ".."`/`description = ".."` in a
-/// `.toml`, or `@name`/`@description` in a `.css` file's first comment.
-fn theme_meta(text: &str, css: bool) -> (Option<String>, Option<String>) {
-    let mut name = None;
-    let mut description = None;
-    if css {
+/// A theme's name: `name = ".."` in a `.toml`, or `@name` in a `.css`
+/// file's first comment.
+fn theme_name(text: &str, css: bool) -> Option<String> {
+    let name = if css {
         let head = text.split("*/").next().unwrap_or("");
-        for line in head.lines() {
-            let line = line.trim().trim_start_matches('*').trim();
-            if let Some(v) = line.strip_prefix("@name") {
-                name = Some(v.trim().to_string());
-            } else if let Some(v) = line.strip_prefix("@description") {
-                description = Some(v.trim().to_string());
-            }
-        }
-    } else if let Ok(table) = text.parse::<toml::Table>() {
-        let get = |k: &str| table.get(k).and_then(|v| v.as_str()).map(str::to_string);
-        name = get("name");
-        description = get("description");
-    }
-    let clean = |v: Option<String>| v.filter(|s| !s.is_empty());
-    (clean(name), clean(description))
+        head.lines()
+            .map(|line| line.trim().trim_start_matches('*').trim())
+            .find_map(|line| line.strip_prefix("@name").map(|v| v.trim().to_string()))
+    } else {
+        text.parse::<toml::Table>()
+            .ok()
+            .and_then(|t| t.get("name").and_then(|v| v.as_str()).map(str::to_string))
+    };
+    name.filter(|s| !s.is_empty())
 }
 
 /// Who made a theme or plugin, as Vencord's `Devs`: a name, a Discord id

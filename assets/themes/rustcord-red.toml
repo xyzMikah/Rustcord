@@ -47,7 +47,8 @@ ILLO_BLUE_40 = "#E63946"
 # Rustcord's own colours, "#RRGGBB" or "#RRGGBBAA". Left out, they follow
 # the colours above. Keys: accent (switches, strong buttons), banner
 # (Support the Project), panel, panel_line, text, text_muted, card,
-# card_hover, card_line, card_line_hover, pill, pill_hover, pill_line,
+# card_line, card_line_hover, pill, pill_hover, pill_line, input,
+# input_hover, menu, menu_line,
 # pill_line_hover, button, button_hover, button_line, button_line_hover,
 # icon_disc, icon_ring, deleted, edited (MessageLogger).
 [rustcord]
@@ -58,7 +59,6 @@ text = "#F6E8EA"
 text_muted = "#B39AAF"
 # Cards and popups: the palette's deep wine, edged in its crimson.
 card = "#3A0D14"
-card_hover = "#5B0F1B"
 card_line = "#9E1B3255"
 card_line_hover = "#9E1B32"
 panel = "#22080C"

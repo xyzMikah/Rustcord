@@ -158,6 +158,56 @@ struct State {
     written: Vec<u32>,
 }
 
+/// How long a theme change takes to fade in.
+const FADE_MS: u64 = 300;
+
+/// A theme change fading in: each theme struct, its colours before and after.
+struct Fade {
+    start: u64,
+    structs: Vec<(usize, Vec<u32>, Vec<u32>)>,
+}
+
+static FADE: Mutex<Option<Fade>> = Mutex::new(None);
+
+/// One colour (`0xRRGGBBAA`) part of the way from `a` to `b`.
+fn mix(a: u32, b: u32, t: f32) -> u32 {
+    let mut out = 0;
+    for shift in [24, 16, 8, 0] {
+        let x = ((a >> shift) & 0xFF) as f32;
+        let y = ((b >> shift) & 0xFF) as f32;
+        out |= ((x + (y - x) * t).round() as u32 & 0xFF) << shift;
+    }
+    out
+}
+
+/// Writes the next step of a fade. `true` while one is running.
+fn step_fade() -> bool {
+    let Ok(mut fade) = FADE.try_lock() else {
+        return true;
+    };
+    let Some(f) = fade.as_ref() else {
+        return false;
+    };
+    // Called before every icon's paint: one step a frame is enough.
+    static LAST_STEP: AtomicU64 = AtomicU64::new(0);
+    let now = anim::now();
+    let t = anim::ease_out(f.start, FADE_MS);
+    if t < 1.0 && now.saturating_sub(LAST_STEP.load(Relaxed)) < 8 {
+        return true;
+    }
+    LAST_STEP.store(now, Relaxed);
+    for (at, from, to) in &f.structs {
+        let now: Vec<u32> = from.iter().zip(to).map(|(&a, &b)| mix(a, b, t)).collect();
+        // SAFETY: the theme struct `apply` measured; colours only.
+        unsafe { core::ptr::copy_nonoverlapping(now.as_ptr(), *at as *mut u32, now.len()) };
+    }
+    if t >= 1.0 {
+        *fade = None;
+        redraw::all_windows();
+    }
+    true
+}
+
 // The stub keeps every argument the paint was called with: the four
 // argument registers, integer and float, around a call that is handed the
 // theme (the third argument), then jumps to the paint as if never stopped.
@@ -197,6 +247,9 @@ unsafe extern "C" {
 #[unsafe(no_mangle)]
 extern "C" fn rustcord_theme_seen(theme: usize) {
     LAST_THEME.store(theme, Relaxed);
+    if step_fade() {
+        return;
+    }
     if FETCH.swap(false, Relaxed) {
         refresh_later();
     }
@@ -247,6 +300,7 @@ fn apply(theme: usize, wanted: u64, fresh: bool) {
     let palette = palette();
     let slots = SLOTS.lock().map(|s| s.clone()).unwrap_or_default();
     let mut touched = 0;
+    let mut fading = Vec::new();
     for &at in &themes {
         let len = colours(at);
         if len == 0 {
@@ -287,9 +341,14 @@ fn apply(theme: usize, wanted: u64, fresh: bool) {
             overlay(&mut written, &state.original, &slots);
         }
         if written.as_slice() != live {
-            // SAFETY: the theme lives in Phoenix's writable data; colours only.
-            unsafe {
-                core::ptr::copy_nonoverlapping(written.as_ptr(), at as *mut u32, len);
+            if rebuilt {
+                // SAFETY: the theme lives in Phoenix's writable data; colours only.
+                unsafe {
+                    core::ptr::copy_nonoverlapping(written.as_ptr(), at as *mut u32, len);
+                }
+            } else {
+                // A theme switched on or off: fade to it.
+                fading.push((at, live.to_vec(), written.clone()));
             }
             touched += 1;
         }
@@ -300,6 +359,15 @@ fn apply(theme: usize, wanted: u64, fresh: bool) {
         .zip(themes.iter().chain(core::iter::repeat(&0)))
     {
         slot.store(at, Relaxed);
+    }
+    if !fading.is_empty()
+        && let Ok(mut fade) = FADE.lock()
+    {
+        *fade = Some(Fade {
+            start: anim::now(),
+            structs: fading,
+        });
+        anim::run(FADE_MS + 40);
     }
     APPLIED.store(wanted, Relaxed);
     CHECKED_AT.store(anim::now(), Relaxed);

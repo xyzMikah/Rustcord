@@ -1023,15 +1023,15 @@ unsafe fn field_with(
         };
         face.font(color, 16.0, 400.0);
         face.line_height(20.0);
-        face.background(elements::INPUT);
+        face.background(elements::input());
         let edge = if focused {
             elements::accent()
         } else {
-            elements::LINE
+            elements::card_line()
         };
         face.border(edge);
         face.hover_with(
-            Paint::Solid(elements::INPUT_HOVER),
+            Paint::Solid(elements::input_hover()),
             0.0,
             Some(if focused {
                 elements::accent()
@@ -1127,8 +1127,8 @@ unsafe fn option_list(
         list.padding([4.0; 4]);
         list.gap(2.0);
         list.radius(8.0);
-        list.background(elements::MENU);
-        list.border(elements::MENU_LINE);
+        list.background(elements::menu());
+        list.border(elements::menu_line());
         for (action, label, chosen) in options {
             let Some(mut area) = action_hit_area(action) else {
                 continue;
@@ -1249,22 +1249,16 @@ unsafe fn plugin_card(n: usize, plugin: &'static Plugin) -> Option<Scratch> {
         card.radius(8.0);
         card.background(elements::card());
         card.border(elements::card_line());
-        card.hover_with(
-            Paint::Solid(elements::card_hover()),
-            1.0,
-            Some(elements::card_line_hover()),
-        );
         card.child(&mut header.into_any());
-        // Who made it on its own line, so a long list never squeezes the name.
-        card.child(&mut authors(plugin.authors, 20.0, 12.0, 300.0));
+        // Who made it on one line, cut at the card's edge, so every card is
+        // the same height.
+        let mut who = Div::row(f, &CALLER);
+        who.clip();
+        who.child(&mut authors(plugin.authors, 20.0, 12.0, f32::INFINITY));
+        card.child(&mut who.into_any());
         card.child(&mut note.into_any());
 
-        let mut raised = Div::column(f, &CALLER);
-        for mut layer in shadow(8.0, false) {
-            raised.child(&mut layer);
-        }
-        raised.child(&mut card.into_any());
-        Some(raised.into_any())
+        Some(card.into_any())
     }
 }
 
@@ -1321,7 +1315,7 @@ unsafe fn authors(
     unsafe {
         let mut pictures = Div::row(f, &CALLER);
         pictures.align_center();
-        pictures.gap(2.0);
+        pictures.gap((size / 8.0).max(2.0));
         for a in who {
             let mut frame = Div::row(f, &CALLER);
             frame.size(size, size);
@@ -1402,37 +1396,15 @@ unsafe fn theme_card(card: &'static crate::pages::ThemeCard) -> Option<Scratch> 
         header.child(&mut authors(card.authors, 20.0, 12.0, 300.0));
         header.child(&mut toggle.into_any());
 
-        let mut note = Div::column(f, &CALLER);
-        note.height(36.0);
-        note.clip();
-        note.child(&mut styled(
-            card.description,
-            elements::NOTE,
-            14.0,
-            400.0,
-            18.0,
-        ));
-
         let mut face = Div::column(f, &CALLER);
         face.gap(8.0);
         face.padding([12.0; 4]);
         face.radius(8.0);
         face.background(elements::card());
         face.border(elements::card_line());
-        face.hover_with(
-            Paint::Solid(elements::card_hover()),
-            1.0,
-            Some(elements::card_line_hover()),
-        );
         face.child(&mut header.into_any());
-        face.child(&mut note.into_any());
 
-        let mut raised = Div::column(f, &CALLER);
-        for mut layer in shadow(8.0, false) {
-            raised.child(&mut layer);
-        }
-        raised.child(&mut face.into_any());
-        Some(raised.into_any())
+        Some(face.into_any())
     }
 }
 
@@ -1497,8 +1469,7 @@ unsafe fn popup() -> Option<Scratch> {
         }
 
         let mut panel = Div::column(f, &CALLER);
-        // 25% wider than Vencord's 440 pixel modal.
-        panel.width(550.0);
+        panel.width(680.0);
         panel.opacity(t);
         panel.child(&mut card.into_any());
         if live
@@ -1620,17 +1591,17 @@ unsafe fn plugin_popup(panel: &mut Div<'_>, plugin: &'static Plugin) {
         panel.child(&mut styled(
             plugin.description,
             elements::words_muted(),
-            14.0,
+            16.0,
             400.0,
-            18.0,
+            20.0,
         ));
         // Vencord's plugin modal: "Authors", then each with their picture.
         if !plugin.authors.is_empty() {
             let mut made = Div::column(f, &CALLER);
             made.padding([16.0, 0.0, 0.0, 0.0]);
-            made.gap(8.0);
-            made.child(&mut styled("Authors", elements::words(), 16.0, 600.0, 20.0));
-            made.child(&mut authors(plugin.authors, 24.0, 14.0, 500.0));
+            made.gap(10.0);
+            made.child(&mut styled("Authors", elements::words(), 18.0, 600.0, 22.0));
+            made.child(&mut authors(plugin.authors, 40.0, 16.0, 630.0));
             panel.child(&mut made.into_any());
         }
         let mut settings = Div::column(f, &CALLER);

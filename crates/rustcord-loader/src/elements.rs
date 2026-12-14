@@ -173,7 +173,6 @@ pub const WARNING_LINE: Hsla = [0.11, 0.9, 0.45, 0.35];
 /// 41)`. Raised controls are opaque on these, so the shadow
 /// under them shows only round their edges.
 pub const RAISED_CARD: Hsla = rgb(37, 37, 41);
-pub const RAISED_CARD_HOVER: Hsla = rgb(41, 41, 46);
 pub const RAISED_CARD_EDGE: Hsla = rgb(48, 48, 54);
 pub const RAISED_CARD_EDGE_HOVER: Hsla = rgb(60, 60, 67);
 /// A quick action, resting and hovered (`--control-secondary-background-*`),
@@ -291,9 +290,6 @@ pub fn track_off() -> Hsla {
 
 /// Added to a switch track's lightness while the pointer is over it.
 pub const TRACK_HOVER_LIFT: f32 = 0.06;
-/// Text fields and dropdowns: Vencord's input background and border.
-pub const INPUT: Hsla = [0.0, 0.0, 0.5, 0.06];
-pub const INPUT_HOVER: Hsla = [0.0, 0.0, 0.5, 0.09];
 /// Popups: the dimmed page behind, the panel, and its edge.
 pub const SCRIM: Hsla = [0.0, 0.0, 0.0, 0.6];
 pub const PANEL: Hsla = [0.0, 0.0, 0.09, 1.0];
@@ -350,9 +346,6 @@ pub fn words_muted() -> Hsla {
 pub fn card() -> Hsla {
     pick("card", "background-surface-high", RAISED_CARD)
 }
-pub fn card_hover() -> Hsla {
-    pick("card_hover", "background-surface-higher", RAISED_CARD_HOVER)
-}
 pub fn card_line() -> Hsla {
     pick("card_line", "border-subtle", RAISED_CARD_EDGE)
 }
@@ -360,6 +353,24 @@ pub fn card_line_hover() -> Hsla {
     pick("card_line_hover", "border-normal", RAISED_CARD_EDGE_HOVER)
 }
 /// Tags, dropdown faces and the like.
+/// A theme's own `[rustcord]` colour for `key`, else `or`.
+fn own(key: &str, or: impl FnOnce() -> Hsla) -> Hsla {
+    crate::themes::ui_colour(key).map_or_else(or, |c| see_through(from_rgba(c)))
+}
+/// Text fields and dropdown boxes, as the cards.
+pub fn input() -> Hsla {
+    own("input", card)
+}
+pub fn input_hover() -> Hsla {
+    own("input_hover", pill)
+}
+/// A dropped-down list of options, as the popups.
+pub fn menu() -> Hsla {
+    own("menu", panel)
+}
+pub fn menu_line() -> Hsla {
+    own("menu_line", panel_line)
+}
 pub fn pill() -> Hsla {
     pick("pill", "background-surface-higher", PILL)
 }
@@ -398,9 +409,6 @@ pub fn icon_disc() -> Hsla {
 pub fn icon_ring() -> Hsla {
     pick("icon_ring", "border-normal", ICON_RING)
 }
-/// A dropped-down list of options: opaque, as it floats over other controls.
-pub const MENU: Hsla = rgb(30, 30, 34);
-pub const MENU_LINE: Hsla = rgb(62, 62, 70);
 /// The banner: dark red under a few big, soft shapes a little lighter, white
 /// words, and Vencord's `overlayPrimary` Donate button in near white.
 pub const BANNER: Hsla = [0.985, 0.72, 0.19, 1.0];
