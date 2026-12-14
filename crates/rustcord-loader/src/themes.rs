@@ -37,10 +37,20 @@ use serde::Deserialize;
 use crate::{anim, redraw, toggles};
 
 /// The sample themes, written to the themes folder when missing.
-const SAMPLES: [(&str, &str); 1] = [(
-    "rustcord-red.toml",
-    include_str!("../../../assets/themes/rustcord-red.toml"),
-)];
+const SAMPLES: [(&str, &str); 2] = [
+    (
+        "rustcord-red.toml",
+        include_str!("../../../assets/themes/rustcord-red.toml"),
+    ),
+    (
+        "rustcord-blue.toml",
+        include_str!("../../../assets/themes/rustcord-blue.toml"),
+    ),
+];
+/// A line only Rustcord Red as shipped up to 0.2.8 has: such a file was
+/// never changed by its user, so the new one replaces it.
+const OLD_RED: &str =
+    "description = \"Red and black. Near-black backgrounds with a red cast, red in place of blurple.\"";
 /// The switch for a theme file `<stem>.toml`.
 pub const PREFIX: &str = "themes.";
 
@@ -554,7 +564,8 @@ fn wanted() -> Option<BTreeMap<String, u32>> {
     let _ = std::fs::create_dir_all(&dir);
     for (file, text) in SAMPLES {
         let sample = dir.join(file);
-        if !sample.exists() {
+        let old = std::fs::read_to_string(&sample).is_ok_and(|t| t.contains(OLD_RED));
+        if !sample.exists() || old {
             let _ = std::fs::write(&sample, text);
         }
     }
@@ -1175,7 +1186,7 @@ mod tests {
         assert!(!(0.05..=0.95).contains(&h), "page hue is red: {page:06x}");
         assert!(l < hsl(0x20_2024).2, "page darker: {page:06x}");
         let (bh, ..) = hsl(want["BLUE_NEW_47"]);
-        assert!(!(0.05..=0.95).contains(&bh), "blue went red");
+        assert!((0.70..=0.78).contains(&bh), "links went violet");
         // An opacity is kept; a colour off the palette follows its step.
         assert_eq!(recolour(0x20_2024_80, &palette, &want, None) & 0xFF, 0x80);
         assert_ne!(recolour(0x21_2125_FF, &palette, &want, None), 0x21_2125_FF);

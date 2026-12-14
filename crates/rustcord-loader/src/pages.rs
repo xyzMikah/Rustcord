@@ -94,7 +94,15 @@ static RUSTCORD_RED: ThemeCard = ThemeCard {
     id: "themes.rustcord-red",
     name: "Rustcord Red",
     authors: &[MK],
-    description: "The default Rustcord theme: deep near-black panels with a red accent on switches, buttons and highlights.",
+    description: "Wine-dark red, a crimson accent, violet links.",
+};
+
+/// Rustcord's blue theme.
+static RUSTCORD_BLUE: ThemeCard = ThemeCard {
+    id: "themes.rustcord-blue",
+    name: "Rustcord Blue",
+    authors: &[MK],
+    description: "Deep navy, an azure accent, cyan links.",
 };
 
 /// The themes folder's cards, as last read.
@@ -131,6 +139,11 @@ pub fn read_theme_cards(dir: &std::path::Path) {
         let id = format!("themes.{stem}");
         if id == RUSTCORD_RED.id {
             cards.insert(0, &RUSTCORD_RED);
+            continue;
+        }
+        if id == RUSTCORD_BLUE.id {
+            let at = usize::from(cards.first().is_some_and(|c| c.id == RUSTCORD_RED.id));
+            cards.insert(at, &RUSTCORD_BLUE);
             continue;
         }
         if cards.iter().any(|c| c.id == id) {

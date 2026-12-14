@@ -178,6 +178,9 @@ pub fn load() {
     let _ = FLAGS.set(Mutex::new(flags));
 }
 
+/// Rustcord's two own themes.
+const MAIN_THEMES: (&str, &str) = ("themes.rustcord-red", "themes.rustcord-blue");
+
 fn value(flags: &config::Flags, id: &str) -> bool {
     flags.get(id).copied().unwrap_or(DEFAULT_ON.contains(&id))
 }
@@ -345,6 +348,14 @@ unsafe extern "C" fn clicked(data: *const AtomicUsize) {
     let was = value(&flags, def.id);
     let checked = !was;
     flags.insert(def.id.to_owned(), checked);
+    // Rustcord Red and Rustcord Blue: one at a time.
+    if checked {
+        for (a, b) in [MAIN_THEMES, (MAIN_THEMES.1, MAIN_THEMES.0)] {
+            if def.id == a {
+                flags.insert(b.to_owned(), false);
+            }
+        }
+    }
     save_later(flags.clone());
     drop(flags);
     if let (Some(at), Some(from)) = (CHANGED.get(index), FROM.get(index)) {

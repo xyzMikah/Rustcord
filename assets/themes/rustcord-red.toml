@@ -1,4 +1,4 @@
-# Rustcord Red: red and black, from Discord's own palette.
+# Rustcord Red: wine-dark red with a crimson accent.
 #
 # Discord colours everything from palette families of 100 steps each:
 # NEUTRAL (greys), BLUE_NEW, RED_NEW, GREEN_NEW, ORANGE_NEW, TEAL_NEW,
@@ -16,29 +16,52 @@
 
 name = "Rustcord Red"
 author = "Rustcord"
-description = "Red and black. Near-black backgrounds with a red cast, red in place of blurple."
+description = "Wine-dark red, a crimson accent, violet links."
 
-# Backgrounds and text: near-black with a red cast, text barely warm.
+# Backgrounds and text: wine-dark red; text a soft rose white.
 [families.NEUTRAL]
 hue = 352
-saturation = 0.30
-light_saturation = 0.06
-darken = 0.55
+saturation = 0.62
+light_saturation = 0.30
+darken = 0.6
 
-# Blurple (buttons, the selected server, switches) and blue (links,
-# mentions) turn red.
+# Blurple (the Discord home icon, buttons, switches, the selected server)
+# turns crimson.
 [families.ILLO_BLUE]
-hue = 356
-saturation = 0.72
+hue = 355
+saturation = 0.78
 
+# Links and mentions: the violet of the eyes.
 [families.BLUE_NEW]
-hue = 356
+hue = 268
 saturation = 0.70
 
 [colors]
-# The page and the sidebars, a touch deeper.
-NEUTRAL_82 = "#110A0C"
-NEUTRAL_86 = "#0D0809"
-NEUTRAL_92 = "#090506"
-# Discord's blurple itself: a deep Rustcord red.
-ILLO_BLUE_40 = "#C62A36"
+# The chat, the channel list, the server list: each a touch deeper.
+NEUTRAL_82 = "#2A0A0E"
+NEUTRAL_86 = "#21080B"
+NEUTRAL_92 = "#170508"
+# Discord's blurple itself: the palette's crimson.
+ILLO_BLUE_40 = "#E63946"
+
+# Rustcord's own colours, "#RRGGBB" or "#RRGGBBAA". Left out, they follow
+# the colours above. Keys: accent (switches, strong buttons), banner
+# (Support the Project), panel, panel_line, text, text_muted, card,
+# card_hover, card_line, card_line_hover, pill, pill_hover, pill_line,
+# pill_line_hover, button, button_hover, button_line, button_line_hover,
+# icon_disc, icon_ring, deleted, edited (MessageLogger).
+[rustcord]
+# Switches and strong buttons; the Support the Project card follows it.
+accent = "#E63946"
+text = "#F6E8EA"
+# Muted words: the plum grey of the hair.
+text_muted = "#B39AAF"
+# Cards and popups: the palette's deep wine, edged in its crimson.
+card = "#3A0D14"
+card_hover = "#5B0F1B"
+card_line = "#9E1B3255"
+card_line_hover = "#9E1B32"
+panel = "#22080C"
+panel_line = "#9E1B3266"
+# MessageLogger: deleted messages in Phoenix ember orange.
+deleted = "#FF692F"

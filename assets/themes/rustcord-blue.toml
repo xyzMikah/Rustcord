@@ -1,0 +1,49 @@
+# Rustcord Blue: Rustcord turned around. Deep navy where Rustcord is
+# wine-dark, azure where it is crimson, cyan links, ember for deleted
+# messages.
+# See rustcord-red.toml for how families and steps work.
+
+name = "Rustcord Blue"
+author = "Rustcord"
+description = "Deep navy, an azure accent, cyan links."
+
+# Backgrounds and text: deep navy; text a cool white.
+[families.NEUTRAL]
+hue = 222
+saturation = 0.62
+light_saturation = 0.30
+darken = 0.6
+
+# Blurple (the Discord home icon, buttons, switches, the selected server)
+# turns azure.
+[families.ILLO_BLUE]
+hue = 214
+saturation = 0.80
+
+# Links and mentions: cyan.
+[families.BLUE_NEW]
+hue = 192
+saturation = 0.85
+
+[colors]
+# The chat, the channel list, the server list: each a touch deeper.
+NEUTRAL_82 = "#0A122A"
+NEUTRAL_86 = "#080E21"
+NEUTRAL_92 = "#050917"
+# Discord's blurple itself: azure.
+ILLO_BLUE_40 = "#3A86E6"
+
+# Rustcord's own colours. Left out, they follow the colours above.
+[rustcord]
+# Switches and strong buttons; the Support the Project card follows it.
+accent = "#3A86E6"
+text = "#E8EEF6"
+text_muted = "#9AA8C0"
+card = "#0D1A3A"
+card_hover = "#0F2A5B"
+card_line = "#1B4E9E55"
+card_line_hover = "#1B4E9E"
+panel = "#08102A"
+panel_line = "#1B4E9E66"
+# MessageLogger: deleted messages in ember orange, bright on navy.
+deleted = "#FF692F"

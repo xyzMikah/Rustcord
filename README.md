@@ -8,7 +8,7 @@
 ## Features
 
 - **Settings inside Discord**, laid out like Vencord's: Rustcord, Plugins, Themes, Updater and Backup & Restore.
-- **Themes**: Rustcord Red built in, or drop your own into `%LOCALAPPDATA%\Rustcord\themes`.
+- **Themes**: Rustcord Red and Rustcord Blue built in, or drop your own into `%LOCALAPPDATA%\Rustcord\themes`.
 - **Plugins**, each with a switch and its own settings.
 - **One small installer** to install, repair, reinstall or uninstall. Rustcord puts itself back after Discord updates.
 
