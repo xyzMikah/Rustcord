@@ -113,7 +113,9 @@ unsafe extern "C" fn hook(
             original(out, client, user, badges, count, a6, a7, a8, a9, a10, a11, a12)
         };
     };
+    // Rustcord's first, as Vencord's: a full row hides its last behind +N.
     let mut list: Vec<[usize; WORDS]> = Vec::with_capacity(count + extra.len());
+    list.extend(extra);
     if count > 0 {
         if badges == 0 || badges % 8 != 0 {
             // SAFETY: forwarded unchanged.
@@ -125,7 +127,6 @@ unsafe extern "C" fn hook(
         let own = unsafe { core::slice::from_raw_parts(badges as *const [usize; WORDS], count) };
         list.extend_from_slice(own);
     }
-    list.extend(extra);
     // SAFETY: the same call with a longer slice that outlives it.
     unsafe {
         original(out, client, user, list.as_ptr() as usize, list.len(), a6, a7, a8, a9, a10, a11, a12)
