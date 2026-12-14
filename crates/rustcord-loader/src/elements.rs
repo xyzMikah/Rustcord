@@ -298,13 +298,112 @@ pub const INPUT_HOVER: Hsla = [0.0, 0.0, 0.5, 0.09];
 pub const SCRIM: Hsla = [0.0, 0.0, 0.0, 0.6];
 pub const PANEL: Hsla = [0.0, 0.0, 0.09, 1.0];
 pub const PANEL_LINE: Hsla = [0.0, 0.0, 0.5, 0.22];
+
+/// `0xRRGGBBAA` as `Hsla`.
+pub fn from_rgba(c: u32) -> Hsla {
+    let mut hsla = rgb((c >> 24) as u8, (c >> 16) as u8, (c >> 8) as u8);
+    hsla[3] = (c & 0xFF) as f32 / 255.0;
+    hsla
+}
+
+/// A colour of Rustcord's own boxes: the theme's `[rustcord] key`, else
+/// the theme's Discord colour `token`, so the boxes match the theme, else
+/// Rustcord's grey.
+fn pick(key: &str, token: &str, fallback: Hsla) -> Hsla {
+    let c = crate::themes::ui_colour(key)
+        .or_else(|| crate::themes::token(token))
+        .map_or(fallback, from_rgba);
+    see_through(c)
+}
+
+/// The Support the Project card: the theme's `[rustcord] banner`, else a
+/// dark shade of its `accent`, else Rustcord's red.
+pub fn banner() -> Hsla {
+    if let Some(c) = crate::themes::ui_colour("banner") {
+        return from_rgba(c);
+    }
+    crate::themes::ui_colour("accent").map_or(BANNER, |c| {
+        let a = from_rgba(c);
+        [a[0], 0.72, 0.19, 1.0]
+    })
+}
+/// The soft shapes on the card, a little lighter.
+pub fn banner_shape() -> Hsla {
+    let b = banner();
+    [b[0], (b[1] - 0.1).max(0.0), b[2] + 0.06, 0.55]
+}
+
+/// Popups' panel, edge and words.
+pub fn panel() -> Hsla {
+    pick("panel", "background-base-low", PANEL)
+}
+pub fn panel_line() -> Hsla {
+    pick("panel_line", "border-subtle", PANEL_LINE)
+}
+pub fn words() -> Hsla {
+    pick("text", "text-default", WORDS)
+}
+pub fn words_muted() -> Hsla {
+    pick("text_muted", "text-muted", WORDS_MUTED)
+}
+/// Plugin cards, theme cards and quick actions.
+pub fn card() -> Hsla {
+    pick("card", "background-surface-high", RAISED_CARD)
+}
+pub fn card_hover() -> Hsla {
+    pick("card_hover", "background-surface-higher", RAISED_CARD_HOVER)
+}
+pub fn card_line() -> Hsla {
+    pick("card_line", "border-subtle", RAISED_CARD_EDGE)
+}
+pub fn card_line_hover() -> Hsla {
+    pick("card_line_hover", "border-normal", RAISED_CARD_EDGE_HOVER)
+}
+/// Tags, dropdown faces and the like.
+pub fn pill() -> Hsla {
+    pick("pill", "background-surface-higher", PILL)
+}
+pub fn pill_hover() -> Hsla {
+    pick("pill_hover", "background-surface-highest", PILL_HOVER)
+}
+pub fn pill_line() -> Hsla {
+    pick("pill_line", "border-subtle", PILL_EDGE)
+}
+pub fn pill_line_hover() -> Hsla {
+    pick("pill_line_hover", "border-normal", PILL_EDGE_HOVER)
+}
+/// Secondary buttons.
+pub fn button_fill() -> Paint {
+    match crate::themes::ui_colour("button").or_else(|| crate::themes::token("control-secondary-background-default")) {
+        Some(c) => Paint::Solid(see_through(from_rgba(c))),
+        None => BUTTON,
+    }
+}
+pub fn button_fill_hover() -> Paint {
+    match crate::themes::ui_colour("button_hover").or_else(|| crate::themes::token("control-secondary-background-hover")) {
+        Some(c) => Paint::Solid(see_through(from_rgba(c))),
+        None => BUTTON_HOVER,
+    }
+}
+pub fn button_line() -> Hsla {
+    pick("button_line", "control-secondary-border-default", BUTTON_EDGE)
+}
+pub fn button_line_hover() -> Hsla {
+    pick("button_line_hover", "control-secondary-border-hover", BUTTON_EDGE_HOVER)
+}
+/// A round icon button's disc and ring under the pointer.
+pub fn icon_disc() -> Hsla {
+    pick("icon_disc", "background-mod-normal", ICON_DISC)
+}
+pub fn icon_ring() -> Hsla {
+    pick("icon_ring", "border-normal", ICON_RING)
+}
 /// A dropped-down list of options: opaque, as it floats over other controls.
 pub const MENU: Hsla = rgb(30, 30, 34);
 pub const MENU_LINE: Hsla = rgb(62, 62, 70);
 /// The banner: dark red under a few big, soft shapes a little lighter, white
 /// words, and Vencord's `overlayPrimary` Donate button in near white.
 pub const BANNER: Hsla = [0.985, 0.72, 0.19, 1.0];
-pub const BANNER_SHAPE: Hsla = [0.985, 0.62, 0.25, 0.55];
 pub const BANNER_TEXT: Hsla = [0.0, 0.0, 1.0, 1.0];
 pub const DONATE: Paint = Paint::Solid([0.0, 0.0, 1.0, 1.0]);
 pub const DONATE_HOVER: Paint = Paint::Solid([0.0, 0.0, 0.92, 1.0]);

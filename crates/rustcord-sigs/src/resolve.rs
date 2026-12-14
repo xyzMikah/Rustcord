@@ -10,7 +10,7 @@ const FIRST_GATED: u8 = 9;
 
 /// The built-in icons Rustcord's sidebar rows use until custom SVGs load:
 /// the closest matches to Vencord's settings icons.
-pub const ICONS: [&str; 24] = [
+pub const ICONS: [&str; 26] = [
     "Settings",
     "PuzzlePiece",
     "PaintbrushThick",
@@ -41,6 +41,9 @@ pub const ICONS: [&str; 24] = [
     "Book",
     "Retry",
     "Heart",
+    // MessageLogger's "Toggle Deleted Highlight".
+    "Eye",
+    "EyeSlash",
 ];
 
 /// Resolves every anchor in `ix`. Misses are recorded, not fatal.

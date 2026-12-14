@@ -57,6 +57,8 @@ pub enum Kind {
     NotificationLog,
     NotifySettings,
     ClearLog,
+    /// MessageLogger: forgets every deleted and edited message.
+    ClearMessageLogs,
     CheckUpdates,
     Import,
     Export,
@@ -110,7 +112,7 @@ const fn popup(id: &'static str, label: &'static str, kind: Kind) -> Action {
 use Icon::{Mana, Picture};
 
 /// Every button, so a click can name its action by position.
-pub static ACTIONS: [Action; 30] = [
+pub static ACTIONS: [Action; 32] = [
     page(
         "rc-qa-log",
         "Notification Log",
@@ -197,6 +199,7 @@ pub static ACTIONS: [Action; 30] = [
     page("rc-plugin-0", "", None, Kind::PluginSettings(0)),
     page("rc-plugin-1", "", None, Kind::PluginSettings(1)),
     page("rc-plugin-2", "", None, Kind::PluginSettings(2)),
+    page("rc-plugin-3", "", None, Kind::PluginSettings(3)),
     page("rc-read-all", "Read All", None, Kind::ReadAll),
     // A plugin's settings popup.
     popup("rc-popup-close", "", Kind::ClosePopup),
@@ -204,6 +207,8 @@ pub static ACTIONS: [Action; 30] = [
     popup("rc-popup-panel", "", Kind::Panel),
     // The notification popups.
     popup("rc-log-clear", "Clear Log", Kind::ClearLog),
+    // MessageLogger's settings.
+    popup("rc-ml-clear-all", "Clear All History", Kind::ClearMessageLogs),
     page("rc-update-restart", "Restart Discord", None, Kind::Relaunch),
 ];
 
@@ -370,6 +375,7 @@ unsafe extern "C" fn clicked(
         Kind::NotificationLog => modal::open(Modal::NotificationLog),
         Kind::NotifySettings => modal::open(Modal::NotifySettings),
         Kind::ClearLog => crate::notify::clear(),
+        Kind::ClearMessageLogs => plugins::inbuilt::message_logger::clear_all(),
         Kind::CheckUpdates => crate::updater::check_now(),
         // SAFETY: the click handler's own `&mut App`, on the UI thread.
         Kind::ReadAll => unsafe { plugins::inbuilt::read_all::run(app) },
@@ -420,6 +426,7 @@ fn run(kind: Kind) {
         | Kind::NotificationLog
         | Kind::NotifySettings
         | Kind::ClearLog
+        | Kind::ClearMessageLogs
         | Kind::CheckUpdates
         | Kind::Import
         | Kind::Export

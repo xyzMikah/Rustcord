@@ -229,6 +229,43 @@ pub const THOROREN: Author = Author {
     avatar: "https://cdn.discordapp.com/avatars/848339671629299742/a_108d712bbf072bdfeaf0f9d303d74045.png?size=64",
 };
 
+/// The authors of Vencord's MessageLogger, which MessageLogger follows.
+pub const RUSHII: Author = Author {
+    name: "rushii",
+    id: 295_190_422_244_950_017,
+    avatar: "https://cdn.discordapp.com/avatars/295190422244950017/a04d99c3328ace50ea5011e30499f563.png?size=64",
+};
+
+pub const AUTUMNVN: Author = Author {
+    name: "AutumnVN",
+    id: 393_694_671_383_166_998,
+    avatar: "https://cdn.discordapp.com/avatars/393694671383166998/8ddfd82717b90fb4b8b2674fb69a7905.png?size=64",
+};
+
+pub const NICKYUX: Author = Author {
+    name: "Nickyux",
+    id: 427_146_305_651_998_721,
+    avatar: "https://cdn.discordapp.com/avatars/427146305651998721/a_809ed1daaeb78c3b62af7a82d1d9b956.png?size=64",
+};
+
+pub const KYUUHACHI: Author = Author {
+    name: "Kyuuhachi",
+    id: 236_588_665_420_251_137,
+    avatar: "https://cdn.discordapp.com/avatars/236588665420251137/b858716d04e2c7e5004df94f41194496.png?size=64",
+};
+
+pub const SADAN: Author = Author {
+    name: "sadan",
+    id: 521_819_891_141_967_883,
+    avatar: "https://cdn.discordapp.com/avatars/521819891141967883/a7bba9d4e388ba54742a5ad286ac2d7b.png?size=64",
+};
+
+pub const F3TCH: Author = Author {
+    name: "f3tch",
+    id: 1_016_388_460_929_626_174,
+    avatar: "https://cdn.discordapp.com/avatars/1016388460929626174/f0e666258d9a3024678dce53cd024f3c.png?size=64",
+};
+
 pub const MK: Author = Author {
     name: "Mk",
     id: 1_339_266_314_161_750_089,

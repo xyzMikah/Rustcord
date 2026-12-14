@@ -132,12 +132,13 @@ fn all() -> impl Iterator<Item = Def> {
             },
             home: Home::Page,
         };
-        let settings = p.settings.iter().map(move |s| Def {
-            id: match s {
-                Setting::Choice { key, .. } | Setting::Switch { key, .. } => key,
-            },
-            restart: Restart::No,
-            home: Home::PluginSettings(n),
+        let settings = p.settings.iter().filter_map(move |s| match s {
+            Setting::Choice { key, .. } | Setting::Switch { key, .. } => Some(Def {
+                id: key,
+                restart: Restart::No,
+                home: Home::PluginSettings(n),
+            }),
+            Setting::Button { .. } => None,
         });
         core::iter::once(own).chain(settings)
     });
@@ -184,9 +185,11 @@ fn value(flags: &config::Flags, id: &str) -> bool {
 /// The switches on before they are ever set: Rustcord's own theme, so a
 /// fresh install looks like Rustcord, and updates and notifications, as
 /// Vencord's are; and CleanURLs, so links are always cleaned.
-const DEFAULT_ON: [&str; 6] = [
+const DEFAULT_ON: [&str; 8] = [
     "themes.rustcord-red",
     "plugins.CleanURLs.enabled",
+    "plugins.MessageLogger.logDeletes",
+    "plugins.MessageLogger.logEdits",
     "rc.autoUpdate",
     "rc.updateNotify",
     "rc.notify.show",

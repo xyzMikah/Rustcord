@@ -65,6 +65,66 @@ static CHECKED_AT: AtomicU64 = AtomicU64::new(0);
 static BUSY: AtomicBool = AtomicBool::new(false);
 const CHECK_MS: u64 = 400;
 
+/// `[rustcord]` colours of the themes switched on.
+static UI: Mutex<BTreeMap<String, u32>> = Mutex::new(BTreeMap::new());
+
+/// The theme struct the UI last painted from.
+static LAST_THEME: AtomicUsize = AtomicUsize::new(0);
+
+/// Sets colour tokens, by name, to the colour of the token `from` in the
+/// theme in use; returns what to `restore`. For a moment inside one render
+/// (MessageLogger's deleted rows), so themes stay free to set both.
+pub fn borrow_tokens(names: &[&str], from: &str) -> Vec<(usize, u32)> {
+    match token(from) {
+        Some(colour) => borrow_tokens_as(names, colour),
+        None => Vec::new(),
+    }
+}
+
+/// As `borrow_tokens`, to `colour` (`0xRRGGBBAA`).
+pub fn borrow_tokens_as(names: &[&str], colour: u32) -> Vec<(usize, u32)> {
+    let theme = LAST_THEME.load(Relaxed);
+    let tokens = token_names();
+    if theme == 0 || tokens.is_empty() {
+        return Vec::new();
+    }
+    let slot = |name: &str| tokens.iter().position(|t| t == name);
+    let count = colours(theme);
+    let words = theme as *mut u32;
+    let mut saved = Vec::new();
+    for name in names {
+        if let Some(n) = slot(name).filter(|&n| n < count) {
+            // SAFETY: as above.
+            unsafe {
+                saved.push((theme + n * 4, words.add(n).read()));
+                words.add(n).write(colour);
+            }
+        }
+    }
+    saved
+}
+
+/// A colour token of the theme in use, as `0xRRGGBBAA`.
+pub fn token(name: &str) -> Option<u32> {
+    let theme = LAST_THEME.load(Relaxed);
+    if theme == 0 {
+        return None;
+    }
+    let n = token_names().iter().position(|t| t == name)?;
+    if n >= colours(theme) {
+        return None;
+    }
+    // SAFETY: inside the theme's colours, measured by `colours`.
+    Some(unsafe { (theme as *const u32).add(n).read() })
+}
+
+pub fn restore_tokens(saved: Vec<(usize, u32)>) {
+    for (at, colour) in saved {
+        // SAFETY: written by `borrow_tokens` in this render.
+        unsafe { (at as *mut u32).write(colour) };
+    }
+}
+
 /// The recolouring wanted: by palette name, the new colour (`0xRRGGBB`).
 static WANT: Mutex<Option<BTreeMap<String, u32>>> = Mutex::new(None);
 /// The glass of the themes switched on, if any of them has one.
@@ -126,6 +186,7 @@ unsafe extern "C" {
 /// switched on, or (checked a few times a second) Phoenix rebuilt it.
 #[unsafe(no_mangle)]
 extern "C" fn rustcord_theme_seen(theme: usize) {
+    LAST_THEME.store(theme, Relaxed);
     if FETCH.swap(false, Relaxed) {
         refresh_later();
     }
@@ -514,6 +575,7 @@ fn wanted() -> Option<BTreeMap<String, u32>> {
     let mut slots = BTreeMap::new();
     let mut backdrop = None;
     let mut accent = None;
+    let mut ui = BTreeMap::new();
     for path in files {
         let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
             continue;
@@ -543,6 +605,15 @@ fn wanted() -> Option<BTreeMap<String, u32>> {
             Ok(theme) => {
                 if let Some(g) = &theme.glass {
                     glass = Some(g.resolve());
+                }
+                for (key, hex) in &theme.rustcord {
+                    if let Some(c) = parse_rgba(hex) {
+                        ui.insert(key.clone(), c);
+                    }
+                }
+                // `[rustcord] accent`: switches, strong buttons, fields.
+                if let Some(a) = theme.rustcord.get("accent").and_then(|h| parse_rgba(h)) {
+                    accent = Some(a);
                 }
                 theme.into_steps(palette, &mut want);
                 any = true;
@@ -578,6 +649,9 @@ fn wanted() -> Option<BTreeMap<String, u32>> {
     }
     if let Ok(mut s) = SLOTS.lock() {
         *s = slots;
+    }
+    if let Ok(mut u) = UI.lock() {
+        *u = ui;
     }
     if let Ok(mut b) = BACKDROP.lock() {
         *b = backdrop;
@@ -917,6 +991,12 @@ struct ThemeFile {
     #[serde(default)]
     colors: BTreeMap<String, String>,
     glass: Option<GlassFile>,
+    /// `[rustcord]`: Rustcord's own colours, `"#RRGGBB"` or `"#RRGGBBAA"`:
+    /// `accent` (switches, strong buttons), `banner` (Support the Project),
+    /// `panel`, `panel_line`, `text`, `text_muted` (popups and their words),
+    /// `deleted`, `edited` (MessageLogger's deleted text and old texts).
+    #[serde(default)]
+    rustcord: BTreeMap<String, String>,
 }
 
 /// `[glass]`: the backgrounds see-through, the desktop blurred behind.
@@ -993,6 +1073,22 @@ impl ThemeFile {
             }
         }
     }
+}
+
+/// `#RRGGBB` (opaque) or `#RRGGBBAA` as `0xRRGGBBAA`.
+fn parse_rgba(hex: &str) -> Option<u32> {
+    let bare = hex.trim_start_matches('#');
+    match bare.len() {
+        6 => parse_hex(hex).map(|rgb| (rgb << 8) | 0xFF),
+        8 => u32::from_str_radix(bare, 16).ok(),
+        _ => None,
+    }
+}
+
+/// A Rustcord colour the themes switched on set in `[rustcord]`, as
+/// `0xRRGGBBAA`.
+pub fn ui_colour(key: &str) -> Option<u32> {
+    UI.lock().ok()?.get(key).copied()
 }
 
 /// `#RRGGBB` as `0xRRGGBB`.

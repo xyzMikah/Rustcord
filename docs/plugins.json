@@ -19,6 +19,45 @@
   },
   {
     "type": "plugin",
+    "name": "MessageLogger",
+    "description": "Keep deleted messages and the old text of edited messages",
+    "authors": [
+      {
+        "name": "rushii",
+        "id": "295190422244950017"
+      },
+      {
+        "name": "V",
+        "id": "343383572805058560"
+      },
+      {
+        "name": "AutumnVN",
+        "id": "393694671383166998"
+      },
+      {
+        "name": "Nickyux",
+        "id": "427146305651998721"
+      },
+      {
+        "name": "Kyuuhachi",
+        "id": "236588665420251137"
+      },
+      {
+        "name": "sadan",
+        "id": "521819891141967883"
+      },
+      {
+        "name": "f3tch",
+        "id": "1016388460929626174"
+      },
+      {
+        "name": "Mk",
+        "id": "1339266314161750089"
+      }
+    ]
+  },
+  {
+    "type": "plugin",
     "name": "ReadAll",
     "description": "Read all server notifications with a single button click!",
     "authors": [

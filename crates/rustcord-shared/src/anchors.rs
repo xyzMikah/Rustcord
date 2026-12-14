@@ -21,7 +21,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 /// Bumped whenever a locator or this format changes, so old caches rescan.
-pub const FORMAT: u32 = 17;
+pub const FORMAT: u32 = 18;
 const MAGIC: &str = "rustcord-anchors";
 
 /// One copy of `is_page_visible`'s range guard.

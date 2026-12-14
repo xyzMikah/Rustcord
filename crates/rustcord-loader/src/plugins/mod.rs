@@ -71,14 +71,22 @@ pub enum Setting {
         title: &'static str,
         description: &'static str,
     },
+    /// `OptionType.COMPONENT` with one button: the action `action` (an id in
+    /// `actions::ACTIONS`) under a title and description.
+    Button {
+        action: &'static str,
+        title: &'static str,
+        description: &'static str,
+    },
 }
 
 pub mod inbuilt;
 pub mod userplugins;
 
 /// Every plugin the Plugins page lists: the built-in ones, then the user's.
-pub static PLUGINS: [&Plugin; 3] = [
+pub static PLUGINS: [&Plugin; 4] = [
     &inbuilt::clean_urls::PLUGIN,
+    &inbuilt::message_logger::PLUGIN,
     &inbuilt::read_all::PLUGIN,
     &inbuilt::silent_typing::PLUGIN,
 ];

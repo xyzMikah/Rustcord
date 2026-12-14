@@ -197,7 +197,7 @@ unsafe fn heading(line: &'static str) -> Scratch {
 /// Phoenix's UI thread, during a render.
 unsafe fn heading_strong(line: &'static str) -> Scratch {
     // SAFETY: forwarded.
-    unsafe { styled(line, elements::WORDS, 16.0, 600.0, 20.0) }
+    unsafe { styled(line, elements::words(), 16.0, 600.0, 20.0) }
 }
 
 /// A bare string in its own colour, size, weight and line height.
@@ -404,15 +404,17 @@ struct Look {
 
 /// Vencord's secondary `Button`, medium: 38 high, `7px 15px`, 16 pixel
 /// medium words, 8 pixel corners, a border; raised on a soft shadow.
-const SECONDARY: Look = Look {
-    fill: elements::BUTTON,
-    hover: elements::BUTTON_HOVER,
-    words: elements::WORDS,
-    edge: Some((elements::BUTTON_EDGE, elements::BUTTON_EDGE_HOVER)),
-    icon: None,
-    height: 38.0,
-    wide: false,
-};
+fn secondary() -> Look {
+    Look {
+        fill: elements::button_fill(),
+        hover: elements::button_fill_hover(),
+        words: elements::words(),
+        edge: Some((elements::button_line(), elements::button_line_hover())),
+        icon: None,
+        height: 38.0,
+        wide: false,
+    }
+}
 
 /// A filled button in one colour, lighter on hover.
 const fn filled(fill: Hsla, hover: Hsla, words: Hsla) -> Look {
@@ -535,11 +537,35 @@ unsafe fn buttons(ids: &'static [&'static str]) -> Scratch {
         let mut row = Div::row(f, &CALLER);
         row.gap(12.0);
         for action in ids.iter().filter_map(|id| actions::find(id)) {
-            if let Some(mut b) = button(action, SECONDARY) {
+            if let Some(mut b) = button(action, secondary()) {
                 row.child(&mut b);
             }
         }
         row.into_any()
+    }
+}
+
+/// A setting that is one button: its title and description, then the
+/// button, in the accent as Vencord's MessageLogger "Clear Logs".
+///
+/// # Safety
+/// Phoenix's UI thread, during a render.
+unsafe fn button_row(action: &'static str, title: &'static str, description: &'static str) -> Scratch {
+    let f = ui_fns();
+    // SAFETY: forwarded.
+    unsafe {
+        let mut column = Div::column(f, &CALLER);
+        column.gap(8.0);
+        column.child(&mut heading(title));
+        column.child(&mut text(description, elements::SMALL, elements::MUTED));
+        let look = filled(elements::accent(), elements::accent_hover(), elements::accent_text());
+        if let Some(mut b) = actions::find(action).and_then(|a| button(a, look)) {
+            let mut row = Div::row(f, &CALLER);
+            row.padding([4.0, 0.0, 0.0, 0.0]);
+            row.child(&mut b);
+            column.child(&mut row.into_any());
+        }
+        column.into_any()
     }
 }
 
@@ -564,9 +590,9 @@ unsafe fn icon_button(id: &str, name: &str, size: f32, glyph: f32) -> Option<Scr
         face.background([0.0, 0.0, 0.5, 0.0]);
         face.border([0.0, 0.0, 0.5, 0.0]);
         face.hover_with(
-            Paint::Solid(elements::ICON_DISC),
+            Paint::Solid(elements::icon_disc()),
             0.0,
-            Some(elements::ICON_RING),
+            Some(elements::icon_ring()),
         );
         face.hover_text(elements::ICON_HOVER);
         face.child(&mut mana_icon(name, glyph)?);
@@ -628,10 +654,10 @@ pub unsafe fn read_all_button() -> Option<Scratch> {
         face.cover();
         face.center();
         face.radius(8.0);
-        face.font(elements::WORDS, 12.0, 600.0);
+        face.font(elements::words(), 12.0, 600.0);
         face.line_height(16.0);
-        face.paint(elements::BUTTON);
-        face.hover_with(elements::BUTTON_HOVER, 0.0, None);
+        face.paint(elements::button_fill());
+        face.hover_with(elements::button_fill_hover(), 0.0, None);
         face.child(&mut elements::plain(f, action.label));
         face.child(&mut press_glow(action, 8.0, false));
 
@@ -737,14 +763,14 @@ unsafe fn quick_action(cell: &mut Div<'_>, action: &'static Action) {
         pill.gap(8.0);
         pill.padding([0.0, 9.0, 0.0, 9.0]);
         pill.radius(8.0);
-        pill.font(elements::WORDS, 16.0, 500.0);
+        pill.font(elements::words(), 16.0, 500.0);
         pill.line_height(20.0);
-        pill.background(elements::PILL);
-        pill.border(elements::PILL_EDGE);
+        pill.background(elements::pill());
+        pill.border(elements::pill_line());
         pill.hover_with(
-            Paint::Solid(elements::PILL_HOVER),
+            Paint::Solid(elements::pill_hover()),
             1.0,
-            Some(elements::PILL_EDGE_HOVER),
+            Some(elements::pill_line_hover()),
         );
         // A missing icon costs the icon, not the button.
         if let Some(mut glyph) = action.icon.and_then(|i| action_icon(i, 24.0, None)) {
@@ -991,9 +1017,9 @@ unsafe fn field_with(
         face.padding([0.0, 12.0, 0.0, 14.0]);
         face.radius(8.0);
         let color = if muted {
-            elements::WORDS_MUTED
+            elements::words_muted()
         } else {
-            elements::WORDS
+            elements::words()
         };
         face.font(color, 16.0, 400.0);
         face.line_height(20.0);
@@ -1010,7 +1036,7 @@ unsafe fn field_with(
             Some(if focused {
                 elements::accent()
             } else {
-                elements::RAISED_CARD_EDGE_HOVER
+                elements::card_line_hover()
             }),
         );
         face.child(&mut label.into_any());
@@ -1112,14 +1138,14 @@ unsafe fn option_list(
             face.align_center();
             face.padding([0.0, 10.0, 0.0, 10.0]);
             face.radius(6.0);
-            face.font(elements::WORDS, 15.0, 400.0);
+            face.font(elements::words(), 15.0, 400.0);
             face.line_height(20.0);
             face.background(if chosen {
-                elements::PILL
+                elements::pill()
             } else {
                 [0.0, 0.0, 0.6, 0.0]
             });
-            face.hover(elements::PILL_HOVER, 0.0);
+            face.hover(elements::pill_hover(), 0.0);
             face.child(&mut elements::plain(f, label));
             let mut item = Div::column(f, &CALLER);
             item.child(&mut area);
@@ -1186,7 +1212,7 @@ unsafe fn plugin_card(n: usize, plugin: &'static Plugin) -> Option<Scratch> {
         let mut name = Div::column(f, &CALLER);
         name.grow();
         name.clip();
-        name.child(&mut styled(plugin.name, elements::WORDS, 16.0, 700.0, 20.0));
+        name.child(&mut styled(plugin.name, elements::words(), 16.0, 700.0, 20.0));
 
         let mut toggle = Div::row(f, &CALLER);
         toggle.child(&mut toggle_hit_area(plugin.enabled, &state));
@@ -1221,16 +1247,16 @@ unsafe fn plugin_card(n: usize, plugin: &'static Plugin) -> Option<Scratch> {
         card.gap(8.0);
         card.padding([12.0; 4]);
         card.radius(8.0);
-        card.background(elements::RAISED_CARD);
-        card.border(elements::RAISED_CARD_EDGE);
+        card.background(elements::card());
+        card.border(elements::card_line());
         card.hover_with(
-            Paint::Solid(elements::RAISED_CARD_HOVER),
+            Paint::Solid(elements::card_hover()),
             1.0,
-            Some(elements::RAISED_CARD_EDGE_HOVER),
+            Some(elements::card_line_hover()),
         );
         card.child(&mut header.into_any());
         // Who made it on its own line, so a long list never squeezes the name.
-        card.child(&mut authors(plugin.authors, 20.0, 12.0));
+        card.child(&mut authors(plugin.authors, 20.0, 12.0, 300.0));
         card.child(&mut note.into_any());
 
         let mut raised = Div::column(f, &CALLER);
@@ -1265,11 +1291,17 @@ unsafe fn columns_grid<F: FnOnce() -> Option<Scratch>>(cards: impl Iterator<Item
 }
 
 /// Who made an add-on, as Vencord shows them: their pictures side by side,
-/// then their names, `size` and `words` pixels.
+/// then their names, `size` and `words` pixels. When pictures and names do
+/// not fit in `room` pixels side by side, the names go under the pictures.
 ///
 /// # Safety
 /// Phoenix's UI thread, during a render.
-unsafe fn authors(who: &'static [crate::pages::Author], size: f32, words: f32) -> Scratch {
+unsafe fn authors(
+    who: &'static [crate::pages::Author],
+    size: f32,
+    words: f32,
+    room: f32,
+) -> Scratch {
     let f = ui_fns();
     let names: &'static str = {
         use std::collections::HashMap;
@@ -1301,7 +1333,7 @@ unsafe fn authors(who: &'static [crate::pages::Author], size: f32, words: f32) -
                 frame.background(elements::BUTTON_EDGE);
                 frame.child(&mut styled(
                     &a.name[..1],
-                    elements::WORDS,
+                    elements::words(),
                     size * 0.55,
                     700.0,
                     size,
@@ -1315,14 +1347,26 @@ unsafe fn authors(who: &'static [crate::pages::Author], size: f32, words: f32) -
             }
             pictures.child(&mut frame.into_any());
         }
-        let mut row = Div::row(f, &CALLER);
-        row.align_center();
-        row.gap(6.0);
+        // Phoenix's text does not wrap inside a row, so a long list of names
+        // gets a line of its own. Names average about 0.55 em a character.
+        let wide = who.len() as f32 * (size + 2.0)
+            + 6.0
+            + names.chars().count() as f32 * words * 0.55;
+        let mut row = if wide > room {
+            let mut column = Div::column(f, &CALLER);
+            column.gap(4.0);
+            column
+        } else {
+            let mut row = Div::row(f, &CALLER);
+            row.align_center();
+            row.gap(6.0);
+            row
+        };
         row.child(&mut pictures.into_any());
         if !names.is_empty() {
             row.child(&mut styled(
                 names,
-                elements::WORDS_MUTED,
+                elements::words_muted(),
                 words,
                 500.0,
                 words + 4.0,
@@ -1345,7 +1389,7 @@ unsafe fn theme_card(card: &'static crate::pages::ThemeCard) -> Option<Scratch> 
         let mut name = Div::column(f, &CALLER);
         name.grow();
         name.clip();
-        name.child(&mut styled(card.name, elements::WORDS, 16.0, 700.0, 20.0));
+        name.child(&mut styled(card.name, elements::words(), 16.0, 700.0, 20.0));
 
         let mut toggle = Div::row(f, &CALLER);
         toggle.child(&mut toggle_hit_area(card.id, &state));
@@ -1355,7 +1399,7 @@ unsafe fn theme_card(card: &'static crate::pages::ThemeCard) -> Option<Scratch> 
         header.align_center();
         header.gap(8.0);
         header.child(&mut name.into_any());
-        header.child(&mut authors(card.authors, 20.0, 12.0));
+        header.child(&mut authors(card.authors, 20.0, 12.0, 300.0));
         header.child(&mut toggle.into_any());
 
         let mut note = Div::column(f, &CALLER);
@@ -1373,12 +1417,12 @@ unsafe fn theme_card(card: &'static crate::pages::ThemeCard) -> Option<Scratch> 
         face.gap(8.0);
         face.padding([12.0; 4]);
         face.radius(8.0);
-        face.background(elements::RAISED_CARD);
-        face.border(elements::RAISED_CARD_EDGE);
+        face.background(elements::card());
+        face.border(elements::card_line());
         face.hover_with(
-            Paint::Solid(elements::RAISED_CARD_HOVER),
+            Paint::Solid(elements::card_hover()),
             1.0,
-            Some(elements::RAISED_CARD_EDGE_HOVER),
+            Some(elements::card_line_hover()),
         );
         face.child(&mut header.into_any());
         face.child(&mut note.into_any());
@@ -1405,6 +1449,7 @@ fn format_id(n: usize) -> &'static str {
         0 => "rc-plugin-0",
         1 => "rc-plugin-1",
         2 => "rc-plugin-2",
+        3 => "rc-plugin-3",
         _ => "",
     }
 }
@@ -1413,8 +1458,10 @@ fn format_id(n: usize) -> &'static str {
 
 /// How far past the page's box a popup's scrim reaches.
 const REACH: f32 = 4000.0;
-/// A popup's panel takes its own clicks over up to 24 bands of 24 pixels.
-const PANEL_ROWS: usize = 24;
+/// A popup's panel takes its own clicks over up to 40 bands of 24 pixels.
+const PANEL_ROWS: usize = 40;
+/// The panel's gap under the page's top.
+const POPUP_TOP: f32 = 24.0;
 /// How large the panel starts, about its centre.
 const POPUP_FROM: f32 = 0.96;
 
@@ -1436,8 +1483,8 @@ unsafe fn popup() -> Option<Scratch> {
         let mut card = Div::new(f, &CALLER);
         card.inset_fraction([inset; 4]);
         card.radius(14.0);
-        card.background(elements::PANEL);
-        card.border(elements::PANEL_LINE);
+        card.background(elements::panel());
+        card.border(elements::panel_line());
 
         let mut contents = Div::column(f, &CALLER);
         contents.padding([22.0, 24.0, 24.0, 24.0]);
@@ -1473,9 +1520,13 @@ unsafe fn popup() -> Option<Scratch> {
         // A click on the dimmed page closes the popup: `modal`'s mouse hook
         // sees every click, and this one reached none of the panel's.
 
+        // From the page's top, not its centre: the page's box is only as
+        // tall as its contents, and a tall panel centred in a short page
+        // reached up under Discord's title bar.
         let mut layer = Div::column(f, &CALLER);
         layer.cover();
-        layer.center();
+        layer.align_center();
+        layer.padding([POPUP_TOP, 0.0, 0.0, 0.0]);
         layer.child(&mut scrim.into_any());
         layer.child(&mut panel.into_any());
         Some(layer.into_any())
@@ -1492,7 +1543,7 @@ unsafe fn popup_title(panel: &mut Div<'_>, title: &'static str, close: &str) {
     unsafe {
         let mut words = Div::column(f, &CALLER);
         words.grow();
-        words.child(&mut styled(title, elements::WORDS, 20.0, 700.0, 26.0));
+        words.child(&mut styled(title, elements::words(), 20.0, 700.0, 26.0));
         let mut row = Div::row(f, &CALLER);
         row.align_center();
         row.child(&mut words.into_any());
@@ -1514,7 +1565,7 @@ unsafe fn restart_popup(panel: &mut Div<'_>) {
         popup_title(panel, "Restart Required", "rc-restart-close");
         panel.child(&mut styled(
             "A restart is required to apply this change",
-            elements::WORDS_MUTED,
+            elements::words_muted(),
             16.0,
             400.0,
             22.0,
@@ -1528,7 +1579,7 @@ unsafe fn restart_popup(panel: &mut Div<'_>) {
                 Look {
                     wide: true,
                     height: 44.0,
-                    ..SECONDARY
+                    ..secondary()
                 },
             ),
             (
@@ -1568,7 +1619,7 @@ unsafe fn plugin_popup(panel: &mut Div<'_>, plugin: &'static Plugin) {
         popup_title(panel, plugin.name, "rc-popup-close");
         panel.child(&mut styled(
             plugin.description,
-            elements::WORDS_MUTED,
+            elements::words_muted(),
             14.0,
             400.0,
             18.0,
@@ -1578,8 +1629,8 @@ unsafe fn plugin_popup(panel: &mut Div<'_>, plugin: &'static Plugin) {
             let mut made = Div::column(f, &CALLER);
             made.padding([16.0, 0.0, 0.0, 0.0]);
             made.gap(8.0);
-            made.child(&mut styled("Authors", elements::WORDS, 16.0, 600.0, 20.0));
-            made.child(&mut authors(plugin.authors, 24.0, 14.0));
+            made.child(&mut styled("Authors", elements::words(), 16.0, 600.0, 20.0));
+            made.child(&mut authors(plugin.authors, 24.0, 14.0, 500.0));
             panel.child(&mut made.into_any());
         }
         let mut settings = Div::column(f, &CALLER);
@@ -1602,6 +1653,11 @@ unsafe fn plugin_popup(panel: &mut Div<'_>, plugin: &'static Plugin) {
                     title,
                     description,
                 } => switch_row(key, title, Some(description)),
+                Setting::Button {
+                    action,
+                    title,
+                    description,
+                } => Some(button_row(action, title, description)),
             };
             items.extend(item);
         }
@@ -1626,10 +1682,10 @@ unsafe fn update_status() -> Option<Scratch> {
     use crate::updater::Status;
     let f = ui_fns();
     let (line, colour, busy, restart) = match crate::updater::status() {
-        Status::Idle => ("", elements::WORDS_MUTED, false, false),
-        Status::Busy(w) => (w, elements::WORDS, true, false),
-        Status::Done(w) => (w, elements::WORDS_MUTED, false, false),
-        Status::Restart(w) => (w, elements::WORDS, false, true),
+        Status::Idle => ("", elements::words_muted(), false, false),
+        Status::Busy(w) => (w, elements::words(), true, false),
+        Status::Done(w) => (w, elements::words_muted(), false, false),
+        Status::Restart(w) => (w, elements::words(), false, true),
         Status::Failed(w) => (w, elements::accent(), false, false),
     };
     // SAFETY: forwarded.
@@ -1667,17 +1723,17 @@ unsafe fn update_status() -> Option<Scratch> {
             notes.gap(6.0);
             notes.padding([14.0, 16.0, 14.0, 16.0]);
             notes.radius(8.0);
-            notes.background(elements::RAISED_CARD);
-            notes.border(elements::RAISED_CARD_EDGE);
+            notes.background(elements::card());
+            notes.border(elements::card_line());
             notes.child(&mut styled(
                 whats_new(version),
-                elements::WORDS,
+                elements::words(),
                 16.0,
                 700.0,
                 22.0,
             ));
             for line in lines {
-                notes.child(&mut styled(line, elements::WORDS_MUTED, 14.0, 400.0, 19.0));
+                notes.child(&mut styled(line, elements::words_muted(), 14.0, 400.0, 19.0));
             }
             column.child(&mut notes.into_any());
         }
@@ -1721,7 +1777,7 @@ unsafe fn log_popup(panel: &mut Div<'_>) {
         if entries.is_empty() {
             list.child(&mut styled(
                 "No notifications yet.",
-                elements::WORDS_MUTED,
+                elements::words_muted(),
                 14.0,
                 400.0,
                 18.0,
@@ -1734,14 +1790,14 @@ unsafe fn log_popup(panel: &mut Div<'_>) {
             top.align_center();
             let mut title = Div::column(f, &CALLER);
             title.grow();
-            title.child(&mut styled(entry.title, elements::WORDS, 15.0, 600.0, 20.0));
+            title.child(&mut styled(entry.title, elements::words(), 15.0, 600.0, 20.0));
             top.child(&mut title.into_any());
             top.child(&mut styled(entry.when, elements::NOTE, 12.0, 400.0, 16.0));
             item.child(&mut top.into_any());
             if !entry.body.is_empty() {
                 item.child(&mut styled(
                     entry.body,
-                    elements::WORDS_MUTED,
+                    elements::words_muted(),
                     14.0,
                     400.0,
                     18.0,
@@ -1838,7 +1894,7 @@ unsafe fn banner() -> Scratch {
         banner.radius(8.0);
         banner.align_center();
         banner.clip();
-        banner.background(elements::BANNER);
+        banner.background(elements::banner());
 
         for shape in shapes() {
             banner.child(&mut shape.element());
@@ -1915,7 +1971,7 @@ impl Shape {
             shape.place(self.left, self.top);
             shape.size(self.width, self.height);
             shape.radius(self.radius);
-            shape.background(elements::BANNER_SHAPE);
+            shape.background(elements::banner_shape());
             shape.into_any()
         }
     }
