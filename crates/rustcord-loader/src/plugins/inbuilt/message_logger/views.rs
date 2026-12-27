@@ -3,30 +3,20 @@
 //! "nothing to do" value for names it does not know, so a logged delete is
 //! skipped by calling it with an empty name.
 //!
-//! - 0xc5a1d30 `(out, name, name_len, json, json_len)`; nothing: `*out = -2`.
-//! - 0xe656ba0 `(out, ?, name, name_len, json, json_len)`, called from
+//! - The router: `(out, name, name_len, json, json_len)`; nothing: `*out = -2`.
+//! - The cache: `(out, ?, name, name_len, json, json_len)`, called from
 //!   `client\state_access.rs`; nothing: five empty lists.
 //!
-//! Both take the gateway JSON as `(ptr, len)`, as 0xa9ec940 reads it.
+//! Both take the gateway JSON as `(ptr, len)`.
 
 use std::sync::OnceLock;
 
-use rustcord_hook::Detour;
+use rustcord_shared::anchors::Anchors;
 use rustcord_shared::log as rlog;
 
-use super::log as mlog;
+use crate::health;
 
-const ROUTER: (usize, &[u8]) = (
-    0xc5a1d30,
-    &[0x55, 0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0xb8, 0x08, 0x12, 0x00, 0x00],
-);
-const CACHE: (usize, &[u8]) = (
-    0xe656ba0,
-    &[
-        0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec,
-        0x48, 0x02, 0x00, 0x00,
-    ],
-);
+use super::log as mlog;
 
 type RouterFn = unsafe extern "C" fn(usize, *const u8, usize, *const u8, usize, usize) -> usize;
 type CacheFn =
@@ -35,37 +25,27 @@ type CacheFn =
 static ORIG_ROUTER: OnceLock<RouterFn> = OnceLock::new();
 static ORIG_CACHE: OnceLock<CacheFn> = OnceLock::new();
 
-pub fn install(base: usize) {
-    for (rva, head) in [ROUTER, CACHE] {
-        // SAFETY: inside the image's code section.
-        let found = unsafe { core::slice::from_raw_parts((base + rva) as *const u8, head.len()) };
-        if found != head {
-            rlog::append_loader(&format!("event=messagelogger.views_skip reason=bytes at={rva:#x}"));
-            return;
-        }
-    }
-    // SAFETY: function starts, checked above; Phoenix is suspended.
+pub fn install(base: usize, a: &Anchors) {
+    const NAME: &str = "MessageLogger (open chats)";
+    let (Some(router), Some(cache)) = (
+        health::need(NAME, "message view router", a.plugins.router),
+        health::need(NAME, "message view cache", a.plugins.cache),
+    ) else {
+        return;
+    };
+    // SAFETY: function starts, found in this exact file; Phoenix is
+    // suspended. The trampolines run the originals with their ABIs.
     unsafe {
-        match Detour::install(base + ROUTER.0, on_router as *const () as usize) {
-            Ok(d) => {
-                let _ = ORIG_ROUTER.set(core::mem::transmute::<usize, RouterFn>(d.trampoline));
-                core::mem::forget(d);
-            }
-            Err(e) => {
-                rlog::append_loader(&format!("event=messagelogger.views_fail error={e}"));
-                return;
-            }
-        }
-        match Detour::install(base + CACHE.0, on_cache as *const () as usize) {
-            Ok(d) => {
-                let _ = ORIG_CACHE.set(core::mem::transmute::<usize, CacheFn>(d.trampoline));
-                core::mem::forget(d);
-            }
-            Err(e) => {
-                rlog::append_loader(&format!("event=messagelogger.views_fail error={e}"));
-                return;
-            }
-        }
+        let Some(next) = health::hook(NAME, "view router", base + router, on_router as *const () as usize)
+        else {
+            return;
+        };
+        let _ = ORIG_ROUTER.set(core::mem::transmute::<usize, RouterFn>(next));
+        let Some(next) = health::hook(NAME, "view cache", base + cache, on_cache as *const () as usize)
+        else {
+            return;
+        };
+        let _ = ORIG_CACHE.set(core::mem::transmute::<usize, CacheFn>(next));
     }
     rlog::append_loader("event=messagelogger.views_ok");
 }

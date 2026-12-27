@@ -1,24 +1,27 @@
 //! GPUI's Windows window procedure, for redrawing Phoenix on demand.
 //!
 //! GPUI's `Zed::Window` procedure accepts its private messages from
-//! `WM_USER + 1` up (`WM_GPUI_FORCE_UPDATE_WINDOW` is `0x405`) only when
-//! `wParam` equals a value stored in the window's state. The state is
-//! `*GetWindowLongPtrW(hwnd, GWLP_USERDATA)`, and the value sits at a fixed
-//! offset in it.
+//! `WM_USER + 1` up only when `wParam` equals a value stored in the window's
+//! state. The state is `*GetWindowLongPtrW(hwnd, GWLP_USERDATA)`, and the
+//! value sits at a fixed offset in it. Which number asks for a redraw
+//! (`WM_GPUI_FORCE_UPDATE_WINDOW`) changes between builds: `0x405` on
+//! 2.0.101321, `0x404` on 2.0.102170.
 
-use iced_x86::{Code, Instruction, Mnemonic, OpKind};
+use iced_x86::{Code, Instruction, Mnemonic, OpKind, Register};
 
 use crate::error::{Error, Result, one};
-use crate::index::{Index, ip_rel_target};
+use crate::index::{Index, direct_call, ip_rel_target};
 
-/// `WM_GPUI_FORCE_UPDATE_WINDOW - (WM_USER + 1)`.
-const FORCE_UPDATE_BIT: u32 = 4;
+/// GPUI's first private message, `WM_USER + 1`.
+const FIRST_MESSAGE: u32 = 0x401;
 
 #[derive(Clone, Copy, Debug)]
 pub struct WindowProc {
     pub wndproc: u32,
     /// Offset of the message validation value in the window state.
     pub validation: u32,
+    /// The message that redraws the window at once.
+    pub redraw: u32,
 }
 
 /// The procedure is the code address stored 0x38 bytes below the class name
@@ -43,10 +46,12 @@ pub fn window_proc(ix: &Index) -> Result<WindowProc> {
     let f = ix.func_starting(wndproc).ok_or(Error::Missing {
         what: "Zed::Window procedure body",
     })?;
-    let validation = validation(&ix.decode(f))?;
+    let code = ix.decode(f);
+    let (validation, redraw) = messages(ix, &code)?;
     Ok(WindowProc {
         wndproc,
         validation,
+        redraw,
     })
 }
 
@@ -59,7 +64,7 @@ fn class_proc(ix: &Index, code: &[Instruction], name: u32) -> Vec<u32> {
                 let ok = w[0].code() == Code::Lea_r64_m
                     && w[1].code() == Code::Mov_rm64_r64
                     && w[1].op1_register() == w[0].op0_register()
-                    && w[1].memory_base() == iced_x86::Register::RSP
+                    && w[1].memory_base() == Register::RSP
                     && pred(t);
                 ok.then(|| (t, w[1].memory_displacement64()))
             })
@@ -79,40 +84,104 @@ fn class_proc(ix: &Index, code: &[Instruction], name: u32) -> Vec<u32> {
     out
 }
 
-/// `lea e, [msg-0x401]; cmp e, bound; ja; mov m, mask; bt m, e; jae; ...;
-/// cmp wparam, [rc+disp]`, with the force-update bit set in the mask.
-fn validation(code: &[Instruction]) -> Result<u32> {
+/// The validation offset and the redraw message.
+///
+/// Private messages are handled in the window procedure itself, or (from
+/// 2.0.101989) in a function it hands `state + 0x10` to. Both switch on
+/// `msg - 0x401` through a jump table and compare `wParam` with the value.
+fn messages(ix: &Index, wndproc: &[Instruction]) -> Result<(u32, u32)> {
+    const WHAT: &str = "window message validation offset";
     let mut found = Vec::new();
-    for (n, i) in code.iter().enumerate() {
-        let biased = i.code() == Code::Lea_r32_m
-            && i.memory_displacement64() as i64 == -0x401
-            && i.memory_index() == iced_x86::Register::None;
-        if !biased {
+    for n in biased(wndproc) {
+        let window = &wndproc[n + 1..wndproc.len().min(n + 32)];
+        if let (Some(at), Some(m)) = (validation(window), redraw_message(ix, window)) {
+            found.push((at, m));
             continue;
         }
-        let window = &code[n + 1..code.len().min(n + 12)];
-        let mask = window
-            .iter()
-            .find_map(|j| (j.code() == Code::Mov_r32_imm32).then(|| j.immediate32()));
-        let tested = window.iter().any(|j| j.mnemonic() == Mnemonic::Bt);
-        let Some(mask) = mask else { continue };
-        if !tested || mask & (1 << FORCE_UPDATE_BIT) == 0 {
+        // `add rcx, 10h; ...; call handler`
+        let Some(call) = window.iter().position(|i| direct_call(i).is_some()) else {
             continue;
+        };
+        let Some(add) = window[..call].iter().find_map(|i| {
+            (i.code() == Code::Add_rm64_imm8 && i.op0_register() == Register::RCX)
+                .then(|| i.immediate8to64() as u32)
+        }) else {
+            continue;
+        };
+        let Some(handler) = direct_call(&window[call]).and_then(|c| ix.func_starting(c)) else {
+            continue;
+        };
+        let code = ix.decode(handler);
+        for n in biased(&code) {
+            let after = &code[n + 1..code.len().min(n + 32)];
+            if let (Some(at), Some(m)) = (validation(&code[..n]), redraw_message(ix, after)) {
+                found.push((at + add, m));
+            }
         }
-        let disp = window.iter().find_map(|j| {
-            let cmp_mem = j.mnemonic() == Mnemonic::Cmp
-                && j.op0_kind() == OpKind::Register
-                && j.op1_kind() == OpKind::Memory
-                && j.memory_index() == iced_x86::Register::None
-                && j.memory_size().size() == 8;
-            let d = j.memory_displacement64();
-            (cmp_mem && (0x400..0x4000).contains(&d)).then_some(d as u32)
-        });
-        found.extend(disp);
     }
     found.sort_unstable();
     found.dedup();
-    one(found, "window message validation offset")
+    one(found, WHAT)
+}
+
+/// Where the code has `lea e, [msg-0x401]`.
+fn biased(code: &[Instruction]) -> impl Iterator<Item = usize> + '_ {
+    code.iter().enumerate().filter_map(|(n, i)| {
+        (i.code() == Code::Lea_r32_m
+            && i.memory_displacement64() as i64 == -i64::from(FIRST_MESSAGE)
+            && i.memory_index() == Register::None)
+            .then_some(n)
+    })
+}
+
+/// `cmp wparam, [state+disp]`.
+fn validation(code: &[Instruction]) -> Option<u32> {
+    code.iter().find_map(|j| {
+        let cmp_mem = j.mnemonic() == Mnemonic::Cmp
+            && j.op0_kind() == OpKind::Register
+            && j.op1_kind() == OpKind::Memory
+            && j.memory_index() == Register::None
+            && j.memory_size().size() == 8;
+        let d = j.memory_displacement64();
+        (cmp_mem && (0x400..0x4000).contains(&d)).then_some(d as u32)
+    })
+}
+
+/// The one message whose case is `draw_window(state, hwnd, force: true)`:
+/// it sets `r8b` to 1 and calls, with nothing but moves before.
+fn redraw_message(ix: &Index, code: &[Instruction]) -> Option<u32> {
+    const MESSAGES: u32 = 0x14;
+    let table = code.windows(2).find_map(|w| {
+        (w[0].code() == Code::Lea_r64_m && w[1].code() == Code::Movsxd_r64_rm32)
+            .then(|| ip_rel_target(&w[0]))
+            .flatten()
+    })?;
+    let mut found = (0..MESSAGES).filter(|n| {
+        let Some(raw) = ix.image.read(table + n * 4, 4) else {
+            return false;
+        };
+        let rel = i32::from_le_bytes(raw.try_into().unwrap_or_default());
+        let case = table.wrapping_add_signed(rel);
+        if !ix.image.is_exec(case) {
+            return false;
+        }
+        let case = ix.decode_range(case, case + 40);
+        let Some(call) = case.iter().position(|i| direct_call(i).is_some()) else {
+            return false;
+        };
+        let moves = &case[..call];
+        !moves.is_empty()
+            && moves.iter().all(|i| i.mnemonic() == Mnemonic::Mov)
+            && moves.iter().any(|i| {
+                i.code() == Code::Mov_r8_imm8
+                    && i.op0_register() == Register::R8L
+                    && i.immediate8() == 1
+            })
+    });
+    match (found.next(), found.next()) {
+        (Some(n), None) => Some(FIRST_MESSAGE + n),
+        _ => None,
+    }
 }
 
 /// GPUI's DirectX renderer clears each frame before drawing it: to

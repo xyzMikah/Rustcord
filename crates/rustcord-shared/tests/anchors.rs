@@ -1,4 +1,4 @@
-use rustcord_shared::anchors::{Anchors, Dms, FORMAT, Gpui, Guard, Settings, Window};
+use rustcord_shared::anchors::{Anchors, Dms, FORMAT, Gpui, Guard, Plugins, Settings, Window};
 
 fn sample() -> Anchors {
     Anchors {
@@ -25,9 +25,15 @@ fn sample() -> Anchors {
         window: Window {
             wndproc: Some(0xd4361f0),
             validation: Some(0x1ac8),
+            redraw: Some(0x405),
             clear_white: Some(0xedcd543),
         },
         dms: Dms::default(),
+        plugins: Plugins {
+            typing: Some(0xb844330),
+            row_id: Some(0x7d0),
+            ..Plugins::default()
+        },
         icons: vec![("PuzzlePiece".into(), 0x1fa), ("Wrench".into(), 0x2b8)],
         misses: vec![("settings.sidebar_rows".into(), "no match".into())],
     }

@@ -12,14 +12,15 @@
 //! clones what it keeps, so the copy can be freed right after the call, and
 //! Phoenix draws the badges itself, tooltip and all.
 //!
-//! The address and layout were found on 2.0.101321; the function's first
-//! bytes are checked before hooking on any version.
+//! The function is found by `rustcord_sigs::locate::plugins`.
 
 use std::collections::HashMap;
 use std::sync::{OnceLock, RwLock};
 
-use rustcord_hook::Detour;
+use rustcord_shared::anchors::Anchors;
 use rustcord_shared::{log, paths};
+
+use crate::health;
 
 /// Where the list and its pictures live: the raw repo first, the website
 /// (the same `docs/` folder) if raw GitHub fails.
@@ -31,21 +32,13 @@ const MAX_TOOLTIP: usize = 64;
 /// How often the list is downloaded again.
 const REFRESH: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 
-/// `(out, client, user_id, badges, count, ..)`; returns `out`.
-const LIST: (usize, &[u8]) = (
-    0xb762db0,
-    &[
-        0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec,
-        0x08, 0x01, 0x00, 0x00,
-    ],
-);
-
 /// Phoenix's profile badge, 0x98 bytes:
 /// `id`, `description`, `icon` (Strings), `link` (None: first word -1),
 /// `icon_src` (None: first word -1), then the image URL String at 0x80.
 const BADGE_SIZE: usize = 0x98;
 const WORDS: usize = BADGE_SIZE / 8;
 
+/// `(out, client, user_id, badges, count, ..)`; returns `out`.
 type ListFn = unsafe extern "C" fn(
     usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize,
 ) -> usize;
@@ -56,29 +49,19 @@ static ORIGINAL: OnceLock<ListFn> = OnceLock::new();
 /// so a badge Phoenix may still be reading never points at freed memory.
 static USERS: RwLock<Option<HashMap<u64, Vec<[usize; WORDS]>>>> = RwLock::new(None);
 
-pub fn install(base: usize, build: &str) {
-    // Any Discord version: the byte check below is what keeps this safe. If
-    // Discord moved the function, badges are skipped until Rustcord is
-    // patched; nothing else is affected.
-    let _ = build;
-    let (rva, head) = LIST;
-    // SAFETY: inside the image's code section.
-    let found = unsafe { core::slice::from_raw_parts((base + rva) as *const u8, head.len()) };
-    if found != head {
-        log::append_loader("event=badges.skip reason=bytes");
+pub fn install(base: usize, a: &Anchors) {
+    const NAME: &str = "Rustcord badges";
+    let Some(rva) = health::need(NAME, "profile badges", a.plugins.badges) else {
         return;
-    }
-    // SAFETY: the function's start, checked above; Phoenix is suspended.
-    match unsafe { Detour::install(base + rva, hook as *const () as usize) } {
-        Ok(detour) => {
-            // SAFETY: the trampoline runs the original with its ABI.
-            let _ =
-                ORIGINAL.set(unsafe { core::mem::transmute::<usize, ListFn>(detour.trampoline) });
-            core::mem::forget(detour);
-            log::append_loader("event=badges.ok");
-            start();
-        }
-        Err(e) => log::append_loader(&format!("event=badges.fail error={e}")),
+    };
+    // SAFETY: the function's start, found in this exact file; Phoenix is
+    // suspended.
+    let original = unsafe { health::hook(NAME, "profile badges", base + rva, hook as *const () as usize) };
+    if let Some(original) = original {
+        // SAFETY: the trampoline runs the original with its ABI.
+        let _ = ORIGINAL.set(unsafe { core::mem::transmute::<usize, ListFn>(original) });
+        log::append_loader("event=badges.ok");
+        start();
     }
 }
 

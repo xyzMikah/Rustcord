@@ -1,30 +1,26 @@
 //! Deleted messages in red, as Vencord's "Red text" delete style.
 //!
-//! `discord-desktop-message-row`'s row function (0xc02fcd0) builds one chat
-//! message: a `Div` whose element id is `("msg", message id)`, made by
-//! 0xc014716 `(out, name, name_len, id)`, and returns it as an `AnyElement`.
-//! No other caller of 0xc014716 names its id "msg".
+//! `message_row.rs`'s row function builds one chat message and returns it as
+//! an `AnyElement`. The message's id is read from the row's data.
 //!
 //! A deleted message is red, like Vencord's `--text-default` override: its
 //! id is read from the row's data before the row is built, and while it is
 //! built the theme's text tokens take the theme's own red
 //! (`text-feedback-critical`), then go back. A parent `Div`'s text colour
 //! does not work: the row sets its own colours from the theme.
-//!
-//! The id hook notes the "msg" id to check the early id, and to put the old
-//! texts of edits above the row.
 
 use core::cell::Cell;
 use core::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::OnceLock;
 
-use rustcord_hook::Detour;
+use rustcord_shared::anchors::Anchors;
 use rustcord_shared::log as rlog;
 
 use crate::elements::{Div, Hsla, Scratch};
+use crate::health;
 
 /// Where the row's data keeps the message id.
-const EARLY_ID: usize = 0x7d0;
+static EARLY_ID: AtomicUsize = AtomicUsize::new(0);
 /// The text colours a deleted row takes the theme's red for, as Vencord's
 /// `.messagelogger-deleted` sets `--text-default` and the rest.
 const RED_TOKENS: [&str; 6] = [
@@ -36,27 +32,10 @@ const RED_TOKENS: [&str; 6] = [
     "embed-title",
 ];
 
-const ROW: (usize, &[u8]) = (
-    0xc02fcd0,
-    &[
-        0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0xb8, 0xc8, 0x16,
-        0x00, 0x00,
-    ],
-);
-const ELEMENT_ID: (usize, &[u8]) = (
-    0xc014716,
-    &[0x55, 0x56, 0x48, 0x81, 0xec, 0x88, 0x00, 0x00, 0x00],
-);
-
-/// gpui's `Div::child` `(out, div, child) -> out`, which moves the div.
-const DIV_CHILD: (usize, &[u8]) = (
-    0x9a432b0,
-    &[0x55, 0x56, 0x48, 0x83, 0xec, 0x78, 0x48, 0x8d, 0x6c, 0x24, 0x70],
-);
-/// Where the message body gives its `chat-visit` `Div` the message's
-/// content (the return address of that `child` call): the old texts go in
-/// just before, under the name and above the text.
-const ROOT_CHILD_SITE: usize = 0xe4716b9;
+// The message body gives its `chat-visit` `Div` the message's content with
+// gpui's `Div::child` `(out, div, child) -> out`, which moves the div. That
+// one call (by its return address) is where the old texts go in: just
+// before, under the name and above the text.
 
 #[unsafe(no_mangle)]
 static RC_ML_CHILD_NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -93,77 +72,49 @@ type RowFn = unsafe extern "C" fn(
     usize,
     usize,
 ) -> usize;
-type IdFn = unsafe extern "C" fn(usize, *const u8, usize, u64) -> usize;
 
 static ORIG_ROW: OnceLock<RowFn> = OnceLock::new();
-static ORIG_ID: OnceLock<IdFn> = OnceLock::new();
 
 thread_local! {
-    /// The message whose row is being built; 0 outside a row.
-    static ROW_ID: Cell<u64> = const { Cell::new(0) };
     /// The edited message whose row is being built, for its root's content.
     static EDITED: Cell<u64> = const { Cell::new(0) };
 }
 
-pub fn install(base: usize) {
-    for (rva, head) in [ROW, ELEMENT_ID] {
-        // SAFETY: inside the image's code section.
-        let found = unsafe { core::slice::from_raw_parts((base + rva) as *const u8, head.len()) };
-        if found != head {
-            rlog::append_loader(&format!("event=messagelogger.row_skip reason=bytes at={rva:#x}"));
-            return;
-        }
-    }
-    // SAFETY: function starts, checked above; Phoenix is suspended.
+pub fn install(base: usize, a: &Anchors) {
+    const NAME: &str = "MessageLogger (red messages)";
+    const EDITS: &str = "MessageLogger (old texts)";
+    let p = &a.plugins;
+    let (Some(row), Some(id)) = (
+        health::need(NAME, "message row", p.row),
+        health::need(NAME, "message id in its row", p.row_id),
+    ) else {
+        return;
+    };
+    EARLY_ID.store(id, Relaxed);
+    // SAFETY: the function's start, found in this exact file; Phoenix is
+    // suspended. The trampoline runs the original with its ABI.
     unsafe {
-        match Detour::install(base + ELEMENT_ID.0, on_element_id as *const () as usize) {
-            Ok(d) => {
-                let _ = ORIG_ID.set(core::mem::transmute::<usize, IdFn>(d.trampoline));
-                core::mem::forget(d);
-            }
-            Err(e) => {
-                rlog::append_loader(&format!("event=messagelogger.row_fail error={e}"));
-                return;
-            }
-        }
-        match Detour::install(base + ROW.0, on_row as *const () as usize) {
-            Ok(d) => {
-                let _ = ORIG_ROW.set(core::mem::transmute::<usize, RowFn>(d.trampoline));
-                core::mem::forget(d);
-            }
-            Err(e) => {
-                rlog::append_loader(&format!("event=messagelogger.row_fail error={e}"));
-                return;
-            }
-        }
-    }
-    // The old texts of edits, inside the row's root.
-    // SAFETY: inside the image's code section.
-    let found = unsafe { core::slice::from_raw_parts((base + DIV_CHILD.0) as *const u8, DIV_CHILD.1.len()) };
-    if found == DIV_CHILD.1 {
-        RC_ML_CHILD_SITE.store(base + ROOT_CHILD_SITE, Relaxed);
-        // SAFETY: a function start, checked above; Phoenix is suspended.
-        match unsafe { Detour::install(base + DIV_CHILD.0, rc_ml_child_stub as *const () as usize) } {
-            Ok(d) => {
-                RC_ML_CHILD_NEXT.store(d.trampoline, Relaxed);
-                core::mem::forget(d);
-            }
-            Err(e) => rlog::append_loader(&format!("event=messagelogger.child_fail error={e}")),
-        }
-    } else {
-        rlog::append_loader("event=messagelogger.child_skip reason=bytes");
+        let Some(next) = health::hook(NAME, "message row", base + row, on_row as *const () as usize)
+        else {
+            return;
+        };
+        let _ = ORIG_ROW.set(core::mem::transmute::<usize, RowFn>(next));
     }
     rlog::append_loader("event=messagelogger.row_ok");
-}
-
-unsafe extern "C" fn on_element_id(out: usize, name: *const u8, len: usize, id: u64) -> usize {
-    // SAFETY: the caller's `&str`.
-    if len == 3 && unsafe { core::slice::from_raw_parts(name, 3) } == b"msg" {
-        ROW_ID.with(|r| r.set(id));
+    // The old texts of edits, inside the row's root.
+    let (Some(child), Some(site)) = (
+        health::need(EDITS, "message body", p.body_child),
+        health::need(EDITS, "message body's content", p.body_site),
+    ) else {
+        return;
+    };
+    RC_ML_CHILD_SITE.store(base + site, Relaxed);
+    let stub = rc_ml_child_stub as *const () as usize;
+    // SAFETY: as above; the stub keeps every register.
+    if let Some(next) = unsafe { health::hook(EDITS, "message body", base + child, stub) } {
+        RC_ML_CHILD_NEXT.store(next, Relaxed);
+        rlog::append_loader("event=messagelogger.edits_ok");
     }
-    let original = ORIG_ID.get().expect("set before the hook runs");
-    // SAFETY: forwarded unchanged.
-    unsafe { original(out, name, len, id) }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -180,13 +131,11 @@ unsafe extern "C" fn on_row(
     a10: usize,
 ) -> usize {
     let original = ORIG_ROW.get().expect("set before the hook runs");
-    let outer = ROW_ID.with(|r| r.replace(0));
-    // The message the row is for, before it is built: the row's data keeps
-    // its id at 0x7d0 (checked against the "msg" id below).
-    // SAFETY: the row function itself reads this struct past 0x7d0.
-    let early = if a2 == 0 { 0 } else { unsafe { ((a2 + EARLY_ID) as *const u64).read_unaligned() } };
+    // The message the row is for, before it is built.
+    let at = a2 + EARLY_ID.load(Relaxed);
+    // SAFETY: the row function itself reads this field of its data.
+    let early = if a2 == 0 { 0 } else { unsafe { (at as *const u64).read_unaligned() } };
     if early != 0 && super::on() && super::hidden(early) && crate::settings::ui_ready() {
-        ROW_ID.with(|r| r.set(outer));
         // SAFETY: an empty `Div` in the row's place, written to `out`.
         unsafe { Div::column(crate::settings::ui_fns(), &crate::pages::CALLER).finish(out as *mut u8) };
         return out;
@@ -207,7 +156,6 @@ unsafe extern "C" fn on_row(
     let ret = unsafe { original(out, a2, a3, a4, a5, a6, a7, a8, a9, a10) };
     EDITED.with(|e| e.set(outer_edited));
     crate::themes::restore_tokens(saved);
-    ROW_ID.with(|r| r.set(outer));
     ret
 }
 

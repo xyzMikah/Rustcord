@@ -158,26 +158,27 @@ fn scan(ix: &Index) {
                 g.heading, g.after, g.kind, g.filter
             )
         });
-        let rows = settings::sidebar_rows(ix, sidebar, &section);
-        if let (Ok(r), Ok(g)) = (&rows, &group) {
+        if let Ok(g) = &group {
             report(
                 "settings.separator_tag",
-                &settings::separator_tag(ix, sidebar, r, g),
+                &settings::separator_tag(ix, sidebar, g),
                 |t| format!("{t}"),
             );
-        }
-        report("settings.sidebar_rows", &rows, |r| {
+            let rows = settings::sidebar_rows(ix, sidebar, &section, g);
+            report("settings.sidebar_rows", &rows, |r| {
             format!(
-                "row {:#x}, push {:#x}, entry {:#x} bytes, click vtable {:#x} at +{:#x}, icon {:#x}, selected {:#x}",
+                "row {:#x}, grow {:#x}, list at +{:#x}, entry {:#x} bytes, click vtable {:#x} at +{:#x}, icon {:#x}, selected {:#x}",
                 r.row,
-                r.push,
+                r.grow,
+                r.list,
                 r.entry_size,
                 r.click_vtable,
                 r.click_offset,
                 r.logout_icon,
                 r.selected
             )
-        });
+            });
+        }
     }
     let t = Instant::now();
     let select = settings::page_select(ix, &section);
@@ -190,7 +191,7 @@ fn scan(ix: &Index) {
     });
 
     let t = Instant::now();
-    let g = rustcord_sigs::locate::gpui::gpui(ix, section.func);
+    let g = rustcord_sigs::locate::gpui::gpui(ix);
     let took = t.elapsed();
     report("gpui", &g, |g| {
         format!(
@@ -204,28 +205,17 @@ fn scan(ix: &Index) {
             g.div_size
         )
     });
-    report(
-        "controls.switch",
-        &rustcord_sigs::locate::controls::switch(ix, section.func),
-        |s| {
-            format!(
-                "new {:#x}, label {:#x}, description {:#x}, row {:#x}, handler at +{:#x}",
-                s.new, s.label, s.description, s.row, s.handler
-            )
-        },
-    );
-    if let Ok(b) = rustcord_sigs::locate::gpui::gpui(ix, section.func) {
+    if let Ok(b) = rustcord_sigs::locate::gpui::gpui(ix) {
         report(
             "ui",
             &rustcord_sigs::locate::ui::ui(ix, b.div_flex, b.div_flex_col),
             |u| {
                 format!(
-                    "button new {:#x}, into_any {:#x}, {:#x} bytes (icon +{:#x}, variant +{:#x}, click +{:#x}); \
+                    "button new {:#x}, into_any {:#x}, {:#x} bytes (variant +{:#x}, click +{:#x}); \
                  text new {:#x}, into_any {:#x}, {:#x} bytes (colour +{:#x}); style at +{:#x}",
                     u.button_new,
                     u.button_into_any,
                     u.button_size,
-                    u.button_icon,
                     u.button_variant,
                     u.button_click,
                     u.text_new,
@@ -269,8 +259,8 @@ fn scan(ix: &Index) {
         &rustcord_sigs::locate::window::window_proc(ix),
         |w| {
             format!(
-                "wndproc {:#x}, validation at +{:#x}",
-                w.wndproc, w.validation
+                "wndproc {:#x}, validation at +{:#x}, redraw message {:#x}",
+                w.wndproc, w.validation, w.redraw
             )
         },
     );
@@ -296,9 +286,31 @@ fn scan(ix: &Index) {
     for (name, e) in &found.misses {
         println!("      {name:<28} {e}");
     }
+    let t = Instant::now();
+    let found = rustcord_sigs::locate::plugins::plugins(ix);
+    let took = t.elapsed();
+    let missed = found.misses.len();
+    println!(
+        "{}  plugins                      {missed} missing ({took:.1?})",
+        if missed == 0 { "ok  " } else { "MISS" }
+    );
+    let text = rustcord_shared::anchors::Anchors {
+        plugins: found.plugins,
+        ..Default::default()
+    }
+    .to_text();
+    for line in text.lines().filter(|l| l.starts_with("plugins.")) {
+        println!("        {line}");
+    }
+    for (name, e) in &found.misses {
+        println!("MISS  {name:<28} {e}");
+    }
     let logout = settings::sidebar_render(ix, &guards_or_empty(ix))
         .ok()
-        .and_then(|sb| settings::sidebar_rows(ix, sb, &section).ok())
+        .and_then(|sb| {
+            let group = settings::sidebar_group(ix, sb).ok()?;
+            settings::sidebar_rows(ix, sb, &section, &group).ok()
+        })
         .map(|r| r.logout_icon);
     report(
         "icons",

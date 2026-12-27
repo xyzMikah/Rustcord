@@ -25,15 +25,15 @@ pub fn apply(exe: &Path, build: &str) {
     reveal_host_page(base, &anchors);
     crate::settings::install(base, &anchors);
     #[cfg(windows)]
-    crate::plugins::inbuilt::read_all::install(base, build);
+    crate::plugins::inbuilt::read_all::install(base, &anchors);
     #[cfg(windows)]
-    crate::plugins::inbuilt::silent_typing::install(base, build);
+    crate::plugins::inbuilt::silent_typing::install(base, &anchors);
     #[cfg(windows)]
-    crate::plugins::inbuilt::clean_urls::install(base, build);
+    crate::plugins::inbuilt::clean_urls::install(base, &anchors);
     #[cfg(windows)]
-    crate::plugins::inbuilt::message_logger::install(base, build);
+    crate::plugins::inbuilt::message_logger::install(base, &anchors);
     #[cfg(windows)]
-    crate::badges::install(base, build);
+    crate::badges::install(base, &anchors);
     #[cfg(windows)]
     crate::glass::install(base, &anchors);
     #[cfg(windows)]
@@ -45,6 +45,7 @@ pub fn apply(exe: &Path, build: &str) {
         crate::window::start();
         crate::analytics::start(base);
     }
+    crate::health::report(build);
     crate::updater::start();
     crate::addons::start();
 }
@@ -56,6 +57,8 @@ fn load(exe: &Path, build: &str) -> Option<Anchors> {
             "event=patch.skip reason=no_cache path={}",
             path.display()
         ));
+        crate::health::off("Everything", "this Discord version was not scanned");
+        crate::health::report(build);
         return None;
     };
     let meta = std::fs::metadata(exe).ok()?;
@@ -66,17 +69,19 @@ fn load(exe: &Path, build: &str) -> Option<Anchors> {
         .map_or(0, |d| d.as_secs());
     if !cached.matches(build, meta.len(), modified) {
         log::append_loader("event=patch.skip reason=stale_cache");
+        crate::health::off("Everything", "the scan is for another copy of this Discord version");
+        crate::health::report(build);
         return None;
     }
     Some(cached)
 }
 
 /// Lowers every copy of `is_page_visible`'s range guard by one, so the last
-/// gated page (Phoenix Dev on 2.0.101321) is always visible. Each copy is
+/// gated page (Phoenix Dev) is always visible. Each copy is
 /// checked before it is written; a mismatch leaves that copy alone.
 fn reveal_host_page(base: usize, a: &Anchors) {
     if a.settings.guards.is_empty() {
-        log::append_loader("event=patch.skip what=visibility_guard reason=no_anchor");
+        crate::health::off("Settings pages", "not found in this Discord version: page visibility");
         return;
     }
     for g in &a.settings.guards {

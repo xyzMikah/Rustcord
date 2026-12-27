@@ -253,17 +253,16 @@ pub struct Section {
     pub page_offset: u32,
 }
 
-/// The one function that loads both the Privacy and Notifications pages'
-/// loading ids. The page offset is the first byte it reads off `state` (the
-/// second argument, after the return slot) at a plausible field offset.
+/// The one function that can panic in `host\\section.rs`. The page offset is
+/// the first byte it reads off `state` (the second argument, after the return
+/// slot) at a plausible field offset.
+///
+/// Up to 2.0.101652 it also loaded each page's loading id (`privacy-loading`),
+/// which later builds moved into the pages.
 pub fn section(ix: &Index) -> Result<Section> {
     const WHAT: &str = "settings section render";
     const HEAD: usize = 96;
-    let found = loaders_of_text(ix, "privacy-loading")
-        .into_iter()
-        .filter(|&f| loads_text(ix, f, "notifications-loading"))
-        .collect();
-    let func = one(found, WHAT)?;
+    let func = one(ix.source("host\\section.rs"), WHAT)?;
     let code = ix.decode(func);
     let page_offset =
         first_byte_field(&code[..code.len().min(HEAD)], Register::RDX).ok_or(Error::Missing {
@@ -309,9 +308,11 @@ pub struct SidebarRows {
     /// `fn(out, id_ptr, id_len, &SharedString, icon: u16, selected: bool,
     /// danger: bool, &click_closure)`: Log Out's row constructor.
     pub row: u32,
-    /// `fn(&mut Vec<Entry>, &mut Entry)`.
-    pub push: u32,
+    /// `fn(&mut Vec<Entry>)`: makes room for one more entry in a full list.
+    pub grow: u32,
     pub entry_size: u32,
+    /// Where the render keeps the entry list, from its frame register (`rbp`).
+    pub list: u32,
     /// Log Out's click vtable and where the row stores it.
     pub click_vtable: u32,
     pub click_offset: u32,
@@ -321,29 +322,100 @@ pub struct SidebarRows {
     pub selected: u32,
 }
 
-pub fn sidebar_rows(ix: &Index, sidebar: Func, section: &Section) -> Result<SidebarRows> {
+/// `Vec::push` on the entry list, inlined into `code`: the call that grows a
+/// full list, then `imul r, len, size`. `(grow, entry size)`.
+fn inlined_push(code: &[Instruction]) -> Option<(u32, u32)> {
+    code.iter().enumerate().find_map(|(n, i)| {
+        let sized = matches!(
+            i.code(),
+            Code::Imul_r64_rm64_imm32 | Code::Imul_r64_rm64_imm8
+        );
+        let size = sized.then(|| i.immediate32to64() as u32)?;
+        let grow = code[n.saturating_sub(3)..n]
+            .iter()
+            .rev()
+            .find_map(crate::index::direct_call)?;
+        Some((grow, size))
+    })
+}
+
+/// The entry list, how it grows and its entry size, read off what follows a
+/// category heading's constructor: the heading is pushed onto the list.
+///
+/// Builds differ in whether that push is a function of its own (2.0.101321)
+/// or inlined (from 2.0.101652). Either way the first frame address taken
+/// after the heading is the list's, and the list's length is read from memory
+/// only after the heading returns. That is what lets Rustcord add its entries
+/// from inside the heading's constructor.
+fn entry_list(ix: &Index, code: &[Instruction], heading: u32) -> Result<(u32, u32, u32)> {
+    const WHAT: &str = "sidebar entry list";
+    const REACH: usize = 16;
+    let missing = || Error::Missing { what: WHAT };
+    let mut found = Vec::new();
+    for (n, _) in code
+        .iter()
+        .enumerate()
+        .filter(|(_, i)| crate::index::direct_call(i) == Some(heading))
+    {
+        let after = &code[n + 1..code.len().min(n + 1 + REACH)];
+        let at = after
+            .iter()
+            .position(|i| {
+                i.code() == Code::Lea_r64_m
+                    && i.op0_register() == Register::RCX
+                    && i.memory_base() == Register::RBP
+                    && i.memory_index() == Register::None
+            })
+            .ok_or_else(missing)?;
+        let list = after[at].memory_displacement64();
+        let callee = after[at..]
+            .iter()
+            .find_map(crate::index::direct_call)
+            .ok_or_else(missing)?;
+        let (grow, size) = match inlined_push(after) {
+            // The length must be read after the heading returned.
+            Some(push) => {
+                let reads_len = after[..at].iter().any(|i| {
+                    i.code() == Code::Mov_r64_rm64
+                        && i.memory_base() == Register::RBP
+                        && i.memory_displacement64() == list + 0x10
+                });
+                if push.0 != callee || !reads_len {
+                    return Err(missing());
+                }
+                push
+            }
+            None => ix
+                .func_starting(callee)
+                .and_then(|f| inlined_push(&ix.decode(f)))
+                .ok_or_else(missing)?,
+        };
+        found.push((list as u32, grow, size));
+    }
+    found.sort_unstable();
+    found.dedup();
+    one(found, WHAT)
+}
+
+pub fn sidebar_rows(
+    ix: &Index,
+    sidebar: Func,
+    section: &Section,
+    group: &SidebarGroup,
+) -> Result<SidebarRows> {
     const WHAT: &str = "settings sidebar rows";
-    const PUSHES: usize = 3;
     let code = ix.decode(sidebar);
     let id = code
         .iter()
         .position(|i| ip_rel_target(i).is_some_and(|t| ix.image.read(t, 9) == Some(b"us-logout")))
         .ok_or(Error::Missing { what: WHAT })?;
-    let mut calls = code[id..].iter().filter_map(crate::index::direct_call);
-    let (Some(row), Some(push)) = (calls.next(), calls.next()) else {
-        return Err(Error::Missing {
-            what: "Log Out row constructor and push",
-        });
-    };
-    let pushes = code
+    let row = code[id..]
         .iter()
-        .filter(|i| crate::index::direct_call(i) == Some(push))
-        .count();
-    if pushes < PUSHES {
-        return Err(Error::Missing {
-            what: "sidebar entry push (too few calls)",
-        });
-    }
+        .find_map(crate::index::direct_call)
+        .ok_or(Error::Missing {
+            what: "Log Out row constructor",
+        })?;
+    let (list, grow, entry_size) = entry_list(ix, &code, group.heading)?;
 
     // Log Out's icon: the 16-bit stack argument stored before the row call.
     let row_call = code[id..]
@@ -358,23 +430,6 @@ pub fn sidebar_rows(ix: &Index, sidebar: Func, section: &Section) -> Result<Side
         .map(|i| i.immediate16())
         .ok_or(Error::Missing {
             what: "Log Out icon",
-        })?;
-
-    // The push copies one fixed-size entry: `imul r, len, size`.
-    let entry_size = ix
-        .func_starting(push)
-        .map(|f| ix.decode(f))
-        .unwrap_or_default()
-        .iter()
-        .find_map(|i| {
-            matches!(
-                i.code(),
-                Code::Imul_r64_rm64_imm32 | Code::Imul_r64_rm64_imm8
-            )
-            .then(|| i.immediate32to64() as u32)
-        })
-        .ok_or(Error::Missing {
-            what: "sidebar entry size",
         })?;
 
     // The row constructor's last code-pointer-table address stored into the
@@ -405,13 +460,16 @@ pub fn sidebar_rows(ix: &Index, sidebar: Func, section: &Section) -> Result<Side
         });
     }
 
-    // `selected`: the call right after a read of the page byte.
+    // `selected`: the call right after the page byte is read into its first
+    // argument.
     let mut selected: Vec<u32> = code
         .iter()
         .enumerate()
         .filter(|(_, i)| {
             i.memory_displacement64() == u64::from(section.page_offset)
                 && i.memory_size().size() == 1
+                && i.op0_kind() == OpKind::Register
+                && i.op0_register().full_register() == Register::RCX
                 && i.memory_base() != Register::RSP
                 && i.memory_base() != Register::RBP
         })
@@ -428,8 +486,9 @@ pub fn sidebar_rows(ix: &Index, sidebar: Func, section: &Section) -> Result<Side
     Ok(SidebarRows {
         sidebar,
         row,
-        push,
+        grow,
         entry_size,
+        list,
         click_vtable,
         click_offset,
         logout_icon,
@@ -450,25 +509,42 @@ pub struct PageSelect {
     pub changed: u32,
 }
 
-/// The setter opens by storing its second argument (`dl`) at the page offset
-/// of its first (`rcx`); the handler is a `host\load.rs` function it calls;
-/// the select is the call its callers make and branch on right before it.
+/// The setter stores the page itself, or (from 2.0.102170) calls a function
+/// that does; the handler is a `host\load.rs` function it calls; the select is
+/// the call its callers make and branch on right before it.
 pub fn page_select(ix: &Index, section: &Section) -> Result<PageSelect> {
     const HEAD: usize = 24;
     const REACH: usize = 12;
     let handlers = ix.source("host\\load.rs");
-    let stores_page = |i: &Instruction| {
+    let writes_page = |i: &Instruction| {
         i.code() == Code::Mov_rm8_r8
-            && i.op1_register() == Register::DL
-            && i.memory_base() == Register::RCX
+            && !matches!(i.memory_base(), Register::RSP | Register::RBP)
             && i.memory_displacement64() == u64::from(section.page_offset)
+    };
+    let stores_page = |i: &Instruction| {
+        writes_page(i) || {
+            crate::index::direct_call(i)
+                .and_then(|callee| ix.func_starting(callee))
+                .is_some_and(|f| ix.decode(f).iter().any(writes_page))
+        }
     };
 
     let mut candidates = Vec::new();
     for &h in &handlers {
+        // The function that stores the page is in the same file.
+        if ix.decode(h).iter().any(writes_page) {
+            continue;
+        }
         for setter in ix.callers(h.start) {
             let code = ix.decode(setter);
-            if code.iter().take(HEAD).any(stores_page) {
+            // Up to the first change of `edx`: the page stored must be the
+            // one passed in.
+            let own_page = code.iter().take(HEAD).take_while(|i| {
+                i.op0_kind() != OpKind::Register
+                    || i.op0_register().full_register() != Register::RDX
+                    || i.code() == Code::Push_r64
+            });
+            if own_page.into_iter().any(stores_page) {
                 candidates.push((setter.start, h.start));
             }
         }
@@ -583,6 +659,13 @@ pub fn sidebar_group(ix: &Index, sidebar: Func) -> Result<SidebarGroup> {
         .ok_or(Error::Missing {
             what: "sidebar category heading constructor",
         })?;
+    // The heading hook works in its caller's frame, so nothing else may call
+    // it.
+    if ix.callers(heading).iter().any(|f| f.start != sidebar.start) {
+        return Err(Error::Missing {
+            what: "sidebar category heading constructor (called elsewhere)",
+        });
+    }
 
     // The loop reads each descriptor's page list (`[table + i + 0x30]`) and
     // collects the visible ones: the first call after that read.
@@ -613,35 +696,18 @@ pub fn sidebar_group(ix: &Index, sidebar: Func) -> Result<SidebarGroup> {
     })
 }
 
-/// The tag of a separator entry: the 32-bit value stored into the scratch
-/// entry right before a push, where that push comes just before a category
-/// heading is built (other bare entries use other tags).
-pub fn separator_tag(
-    ix: &Index,
-    sidebar: Func,
-    rows: &SidebarRows,
-    group: &SidebarGroup,
-) -> Result<u32> {
+/// The tag of a separator entry: the 32-bit value stored into the heading's
+/// scratch entry, which is pushed right before the heading is built in it
+/// (other bare entries use other tags).
+pub fn separator_tag(ix: &Index, sidebar: Func, group: &SidebarGroup) -> Result<u32> {
+    const REACH: usize = 28;
     let code = ix.decode(sidebar);
     let mut tags: Vec<u32> = code
         .iter()
         .enumerate()
-        .filter(|(_, i)| crate::index::direct_call(i) == Some(rows.push))
-        .filter(|&(n, _)| {
-            code[n + 1..code.len().min(n + 10)]
-                .iter()
-                .find_map(crate::index::direct_call)
-                == Some(group.heading)
-        })
+        .filter(|(_, i)| crate::index::direct_call(i) == Some(group.heading))
         .filter_map(|(n, _)| {
-            let before = &code[n.saturating_sub(5)..n];
-            if before
-                .iter()
-                .any(|i| crate::index::direct_call(i).is_some())
-            {
-                return None;
-            }
-            before.iter().find_map(|i| {
+            code[n.saturating_sub(REACH)..n].iter().rev().find_map(|i| {
                 (i.code() == Code::Mov_rm32_imm32 && i.op0_kind() == OpKind::Memory)
                     .then(|| i.immediate32())
             })

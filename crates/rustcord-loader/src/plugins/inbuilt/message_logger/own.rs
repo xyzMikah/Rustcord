@@ -1,8 +1,7 @@
-//! Your own deletes. "Delete Message" (`client\ops\messages.rs`, the op at
-//! 0x6899485) first takes the message out of the cache itself, before the
-//! request: 0xb6fdeb0 `(client, a, b, &mut slot) -> (removed, saved)` in
-//! rax:rdx. When the server answers, 0xa06a354 finishes or undoes it with
-//! that pair. Its "nothing removed" answer is `(0, _)`, after dropping
+//! Your own deletes. "Delete Message" (`client\ops\messages.rs`) first takes
+//! the message out of the cache itself, before the request: a function
+//! `(client, a, b, &mut slot) -> (removed, saved)` in rax:rdx. When the
+//! server answers, Phoenix finishes or undoes it with that pair. Its "nothing removed" answer is `(0, _)`, after dropping
 //! `slot`, which the op always passes empty (-1).
 //!
 //! For a logged message, nothing is removed here: the message stays, and the
@@ -13,16 +12,10 @@
 
 use core::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
-use rustcord_hook::Detour;
+use rustcord_shared::anchors::Anchors;
 use rustcord_shared::log as rlog;
 
-const LOCAL_DELETE: (usize, &[u8]) = (
-    0xb6fdeb0,
-    &[
-        0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec,
-        0x28, 0x0a, 0x00, 0x00,
-    ],
-);
+use crate::health;
 
 #[unsafe(no_mangle)]
 static RC_ML_LOCAL_NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -56,22 +49,18 @@ unsafe extern "C" {
     fn rc_ml_local_stub();
 }
 
-pub fn install(base: usize) {
-    let (rva, head) = LOCAL_DELETE;
-    // SAFETY: inside the image's code section.
-    let found = unsafe { core::slice::from_raw_parts((base + rva) as *const u8, head.len()) };
-    if found != head {
-        rlog::append_loader("event=messagelogger.own_skip reason=bytes");
+pub fn install(base: usize, a: &Anchors) {
+    const NAME: &str = "MessageLogger (your own deletes)";
+    const WHAT: &str = "own message delete";
+    let Some(rva) = health::need(NAME, WHAT, a.plugins.own_delete) else {
         return;
-    }
-    // SAFETY: a function start, checked above; Phoenix is suspended.
-    match unsafe { Detour::install(base + rva, rc_ml_local_stub as *const () as usize) } {
-        Ok(d) => {
-            RC_ML_LOCAL_NEXT.store(d.trampoline, Relaxed);
-            core::mem::forget(d);
-            rlog::append_loader("event=messagelogger.own_ok");
-        }
-        Err(e) => rlog::append_loader(&format!("event=messagelogger.own_fail error={e}")),
+    };
+    // SAFETY: the function's start, found in this exact file; Phoenix is
+    // suspended.
+    let next = unsafe { health::hook(NAME, WHAT, base + rva, rc_ml_local_stub as *const () as usize) };
+    if let Some(next) = next {
+        RC_ML_LOCAL_NEXT.store(next, Relaxed);
+        rlog::append_loader("event=messagelogger.own_ok");
     }
 }
 

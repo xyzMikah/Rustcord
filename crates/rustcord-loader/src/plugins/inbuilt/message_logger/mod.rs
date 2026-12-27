@@ -16,8 +16,6 @@
 //!
 //! Every handler is `(out, state, event, changes) -> out`; `event` holds the
 //! gateway JSON as text. Ok is `-2` in `*out`.
-//!
-//! The addresses are for 2.0.101321 and are checked byte for byte first.
 
 mod log;
 mod menu;
@@ -28,9 +26,10 @@ mod views;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
-use rustcord_hook::Detour;
+use rustcord_shared::anchors::Anchors;
 use rustcord_shared::log as rlog;
 
+use crate::health;
 use crate::plugins::{Plugin, Setting};
 use crate::toggles;
 
@@ -76,16 +75,6 @@ pub static PLUGIN: Plugin = Plugin {
 pub const LOG_DELETES: &str = "plugins.MessageLogger.logDeletes";
 pub const LOG_EDITS: &str = "plugins.MessageLogger.logEdits";
 
-const BUILD: &str = "2.0.101321";
-
-/// Each handler's address and first bytes.
-const STEAL: [u8; 12] = [
-    0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53,
-];
-const CREATE: (usize, &[u8]) = (0xc740220, &STEAL);
-const DELETE: (usize, &[u8]) = (0xc7463e0, &STEAL);
-const UPDATE: (usize, &[u8]) = (0xc74a300, &STEAL);
-
 /// Ok in a handler's `Result<(), Error>`.
 const OK: u64 = 0xffff_ffff_ffff_fffe;
 
@@ -119,45 +108,37 @@ impl Event {
     }
 }
 
-pub fn install(base: usize, build: &str) {
-    if build != BUILD {
-        rlog::append_loader("event=messagelogger.skip reason=build");
+pub fn install(base: usize, a: &Anchors) {
+    let p = &a.plugins;
+    let found = (
+        health::need(PLUGIN.name, "new messages", p.create),
+        health::need(PLUGIN.name, "deleted messages", p.delete),
+        health::need(PLUGIN.name, "edited messages", p.update),
+    );
+    // Every one, or the plugin does nothing.
+    let (Some(create), Some(delete), Some(update)) = found else {
         return;
-    }
-    type Hook<'a> = ((usize, &'a [u8]), &'a OnceLock<Handler>, usize);
-    let hooks: [Hook<'_>; 3] = [
-        (CREATE, &ORIG_CREATE, on_create as *const () as usize),
-        (DELETE, &ORIG_DELETE, on_delete as *const () as usize),
-        (UPDATE, &ORIG_UPDATE, on_update as *const () as usize),
+    };
+    let hooks: [(usize, &OnceLock<Handler>, usize); 3] = [
+        (create, &ORIG_CREATE, on_create as *const () as usize),
+        (delete, &ORIG_DELETE, on_delete as *const () as usize),
+        (update, &ORIG_UPDATE, on_update as *const () as usize),
     ];
-    // Check every one before patching any, so it is all or nothing.
-    for &((rva, head), ..) in &hooks {
-        // SAFETY: inside the image's code section.
-        let found = unsafe { core::slice::from_raw_parts((base + rva) as *const u8, head.len()) };
-        if found != head {
-            rlog::append_loader(&format!("event=messagelogger.skip reason=bytes at={rva:#x}"));
+    for (rva, original, hook) in hooks {
+        // SAFETY: the function's start, found in this exact file; Phoenix is
+        // suspended.
+        let Some(next) = (unsafe { health::hook(PLUGIN.name, "message events", base + rva, hook) })
+        else {
             return;
-        }
-    }
-    for ((rva, _), original, hook) in hooks {
-        // SAFETY: the function's start, checked above; Phoenix is suspended.
-        match unsafe { Detour::install(base + rva, hook) } {
-            Ok(detour) => {
-                // SAFETY: the trampoline runs the original with its ABI.
-                let _ = original.set(unsafe { core::mem::transmute::<usize, Handler>(detour.trampoline) });
-                core::mem::forget(detour);
-            }
-            Err(e) => {
-                rlog::append_loader(&format!("event=messagelogger.fail at={rva:#x} error={e}"));
-                return;
-            }
-        }
+        };
+        // SAFETY: the trampoline runs the original with its ABI.
+        let _ = original.set(unsafe { core::mem::transmute::<usize, Handler>(next) });
     }
     rlog::append_loader("event=messagelogger.ok");
-    row::install(base);
-    views::install(base);
-    menu::install(base);
-    own::install(base);
+    row::install(base, a);
+    views::install(base, a);
+    menu::install(base, a);
+    own::install(base, a);
 }
 
 fn on() -> bool {

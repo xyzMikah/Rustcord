@@ -54,7 +54,7 @@ const NOP6: [u8; 6] = [0x66, 0x0F, 0x1F, 0x44, 0x00, 0x00];
 /// `0F 84 rel32`.
 pub fn install(base: usize, anchors: &rustcord_shared::anchors::Anchors) {
     let Some(rva) = anchors.window.clear_white else {
-        log::append_loader("event=glass.clear_skip reason=no_anchor");
+        crate::health::off("See-through themes", "not found in this Discord version: white clear");
         return;
     };
     let at = base + rva as usize;

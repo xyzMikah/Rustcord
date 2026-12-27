@@ -3,14 +3,14 @@
 use rustcord_shared::anchors::{Anchors, Dms, Gpui, Guard, Settings, Window};
 
 use crate::index::Index;
-use crate::locate::{controls, dms, gpui, icons, settings, ui, window};
+use crate::locate::{dms, gpui, icons, plugins, settings, ui, window};
 
 /// The first gated settings page on every build seen.
 const FIRST_GATED: u8 = 9;
 
 /// The built-in icons Rustcord's sidebar rows use until custom SVGs load:
 /// the closest matches to Vencord's settings icons.
-pub const ICONS: [&str; 26] = [
+pub const ICONS: [&str; 27] = [
     "Settings",
     "PuzzlePiece",
     "PaintbrushThick",
@@ -44,6 +44,8 @@ pub const ICONS: [&str; 26] = [
     // MessageLogger's "Toggle Deleted Highlight".
     "Eye",
     "EyeSlash",
+    // Its clears, as Discord's "Delete Message".
+    "Trash",
 ];
 
 /// Resolves every anchor in `ix`. Misses are recorded, not fatal.
@@ -127,22 +129,21 @@ pub fn resolve(ix: &Index, build: &str, exe_size: u64, exe_modified: u64) -> Anc
                 None
             }
         };
-        if let Some(section) = &section {
-            match settings::sidebar_rows(ix, sidebar, section) {
+        if let (Some(section), Some(group)) = (&section, &group) {
+            match settings::separator_tag(ix, sidebar, group) {
+                Ok(t) => s.separator_tag = Some(t),
+                Err(e) => miss("settings.separator_tag", e),
+            }
+            match settings::sidebar_rows(ix, sidebar, section, group) {
                 Ok(r) => {
                     s.row = Some(r.row);
-                    s.push = Some(r.push);
+                    s.grow = Some(r.grow);
+                    s.list = Some(r.list);
                     s.entry_size = Some(r.entry_size);
                     s.click_vtable = Some(r.click_vtable);
                     s.click_offset = Some(r.click_offset);
                     s.logout_icon = Some(u32::from(r.logout_icon));
                     s.selected = Some(r.selected);
-                    if let Some(g) = &group {
-                        match settings::separator_tag(ix, sidebar, &r, g) {
-                            Ok(t) => s.separator_tag = Some(t),
-                            Err(e) => miss("settings.separator_tag", e),
-                        }
-                    }
                 }
                 Err(e) => miss("settings.sidebar_rows", e),
             }
@@ -160,8 +161,8 @@ pub fn resolve(ix: &Index, build: &str, exe_size: u64, exe_modified: u64) -> Anc
     }
 
     let mut g = Gpui::default();
-    if let Some(section) = &section {
-        match gpui::gpui(ix, section.func) {
+    {
+        match gpui::gpui(ix) {
             Ok(b) => {
                 g.div_new = Some(b.div_new);
                 g.div_flex = Some(b.div_flex);
@@ -175,26 +176,12 @@ pub fn resolve(ix: &Index, build: &str, exe_size: u64, exe_modified: u64) -> Anc
         }
     }
 
-    if let Some(section) = &section {
-        match controls::switch(ix, section.func) {
-            Ok(s) => {
-                g.switch_new = Some(s.new);
-                g.switch_label = Some(s.label);
-                g.switch_description = Some(s.description);
-                g.switch_row = Some(s.row);
-                g.switch_handler = Some(s.handler);
-            }
-            Err(e) => miss("controls.switch", e),
-        }
-    }
-
     if let (Some(flex), Some(flex_col)) = (g.div_flex, g.div_flex_col) {
         match ui::ui(ix, flex, flex_col) {
             Ok(u) => {
                 g.button_new = Some(u.button_new);
                 g.button_into_any = Some(u.button_into_any);
                 g.button_size = Some(u.button_size);
-                g.button_icon = Some(u.button_icon);
                 g.button_variant = Some(u.button_variant);
                 g.button_click = Some(u.button_click);
                 g.text_new = Some(u.text_new);
@@ -251,6 +238,7 @@ pub fn resolve(ix: &Index, build: &str, exe_size: u64, exe_modified: u64) -> Anc
         Ok(p) => {
             w.wndproc = Some(p.wndproc);
             w.validation = Some(p.validation);
+            w.redraw = Some(p.redraw);
         }
         Err(e) => miss("window", e),
     }
@@ -266,6 +254,11 @@ pub fn resolve(ix: &Index, build: &str, exe_size: u64, exe_modified: u64) -> Anc
         for (name, e) in found.misses {
             miss(name, e);
         }
+    }
+
+    let plugin = plugins::plugins(ix);
+    for (name, e) in plugin.misses {
+        miss(name, e);
     }
 
     let mut found_icons = Vec::new();
@@ -293,6 +286,7 @@ pub fn resolve(ix: &Index, build: &str, exe_size: u64, exe_modified: u64) -> Anc
         gpui: g,
         window: w,
         dms: dm,
+        plugins: plugin.plugins,
         icons: found_icons,
         misses,
     }

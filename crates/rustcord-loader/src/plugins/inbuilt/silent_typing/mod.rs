@@ -5,14 +5,13 @@
 //! same is done to Phoenix's: `ops::typing`'s start, which the message box
 //! calls on every change and whose result nobody reads. While the plugin is
 //! on, the call returns before anything is sent.
-//!
-//! The address is for 2.0.101321 and is checked byte for byte first.
 
 use std::sync::OnceLock;
 
-use rustcord_hook::Detour;
+use rustcord_shared::anchors::Anchors;
 use rustcord_shared::log;
 
+use crate::health;
 use crate::plugins::Plugin;
 use crate::toggles;
 
@@ -32,43 +31,23 @@ pub static PLUGIN: Plugin = Plugin {
     short: OnceLock::new(),
 };
 
-const BUILD: &str = "2.0.101321";
-
 /// `ops::typing` start: `(client, flag, channel, ..)`; returns nothing used.
-const START: (usize, &[u8]) = (
-    0xb844330,
-    &[
-        0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec,
-        0xa8, 0x03, 0x00, 0x00,
-    ],
-);
-
 type StartFn = unsafe extern "C" fn(usize, usize, usize, usize, usize, usize) -> usize;
 
 static ORIGINAL: OnceLock<StartFn> = OnceLock::new();
 
-pub fn install(base: usize, build: &str) {
-    if build != BUILD {
-        log::append_loader("event=silenttyping.skip reason=build");
+pub fn install(base: usize, a: &Anchors) {
+    let Some(rva) = health::need(PLUGIN.name, "typing start", a.plugins.typing) else {
         return;
-    }
-    let (rva, head) = START;
-    // SAFETY: inside the image's code section.
-    let found = unsafe { core::slice::from_raw_parts((base + rva) as *const u8, head.len()) };
-    if found != head {
-        log::append_loader("event=silenttyping.skip reason=bytes");
-        return;
-    }
-    // SAFETY: the function's start, checked above; Phoenix is suspended.
-    match unsafe { Detour::install(base + rva, hook as *const () as usize) } {
-        Ok(detour) => {
-            // SAFETY: the trampoline runs the original with its ABI.
-            let _ =
-                ORIGINAL.set(unsafe { core::mem::transmute::<usize, StartFn>(detour.trampoline) });
-            core::mem::forget(detour);
-            log::append_loader("event=silenttyping.ok");
-        }
-        Err(e) => log::append_loader(&format!("event=silenttyping.fail error={e}")),
+    };
+    // SAFETY: the function's start, found in this exact file; Phoenix is
+    // suspended.
+    let original =
+        unsafe { health::hook(PLUGIN.name, "typing start", base + rva, hook as *const () as usize) };
+    if let Some(original) = original {
+        // SAFETY: the trampoline runs the original with its ABI.
+        let _ = ORIGINAL.set(unsafe { core::mem::transmute::<usize, StartFn>(original) });
+        log::append_loader("event=silenttyping.ok");
     }
 }
 

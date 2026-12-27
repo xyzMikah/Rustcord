@@ -24,6 +24,7 @@ mod badges;
 mod elements;
 #[cfg(windows)]
 mod glass;
+mod health;
 mod mem;
 mod modal;
 mod net;

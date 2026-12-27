@@ -1036,7 +1036,7 @@ pub fn refresh() {
 pub fn install(base: usize, anchors: &Anchors) {
     let g = &anchors.gpui;
     let (Some(paint), Some(table), Some(len)) = (g.icon_paint, g.palette, g.palette_len) else {
-        log::append_loader("event=themes.skip reason=no_anchor");
+        crate::health::off("Themes", "not found in this Discord version: live theme");
         return;
     };
     PALETTE_AT.store(base + table as usize, Relaxed);

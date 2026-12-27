@@ -4,76 +4,54 @@
 //! are red with a bin, as Discord's "Delete Message".
 //!
 //! `discord-desktop-chat\chat\context_menu.rs`:
-//! - 0x6d81985 adds the message menu's entries. Its `state` keeps the
-//!   channel at +0x80 and the message at +0x88 ("Copy ID" copies +0x88).
-//! - Inside it, 0x6b838ff `(menu, &mut Vec<Vec<Item>>)` sets the menu's
-//!   sections. While the message menu is built, one more section is pushed.
-//! - An item (0x210 bytes) is made by 0x6b86e96 `(item, label, 0, 0,
-//!   &closure)`: tag 2, then the click handler as an `Rc<dyn Fn>` at
-//!   +0x10/+0x18. Rustcord's own handler takes its place; the closure box
-//!   Phoenix made is left alone (a few bytes per menu).
-//! - 0x6aaf818 `(out, item, id, id_len)` gives it an element id.
-//! - Then, as "Delete Message": 0x72a97d4 `(out, item, icon)` (bin 0x281),
-//!   0x1490c65 `(out, item, 1)`, 0x72a97f6 `(out, item, 2)` (2: danger, red).
+//! - One function adds the message menu's entries. Its `state` keeps the
+//!   channel and the message ("Copy ID" copies the message).
+//! - Inside it, `(menu, &mut Vec<Vec<Item>>)` sets the menu's sections.
+//!   While the message menu is built, one more section is pushed.
+//! - An item with a click handler is a word 2, a word 0, the handler as an
+//!   `Rc<dyn Fn>`, then the body `(out, label, 0, 0)` makes.
+//! - `(out, item, id, id_len)` gives it an element id.
+//! - Then, as "Delete Message": `(out, item, icon)` with the bin, and
+//!   `(out, item, 2)` (2: danger, red).
 
 use core::cell::Cell;
 use core::ffi::c_void;
 use core::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::OnceLock;
 
-use rustcord_hook::Detour;
+use rustcord_shared::anchors::Anchors;
 use rustcord_shared::log as rlog;
 
-const ENTRIES: (usize, &[u8]) = (
-    0x6d81985,
-    &[
-        0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0xb8, 0x38, 0x11,
-        0x00, 0x00,
-    ],
-);
-const SECTIONS: (usize, &[u8]) = (
-    0x6b838ff,
-    &[
-        0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec,
-        0xa8, 0x02,
-    ],
-);
-const ITEM_NEW: (usize, &[u8]) = (0x6b86e96, &[0x55, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0x18, 0x02, 0x00, 0x00]);
-const ITEM_ID: (usize, &[u8]) = (0x6aaf818, &[0x55, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0x78, 0x02, 0x00, 0x00]);
-/// `__rust_alloc(align, size)`, as Phoenix's own `Vec`s use.
-const ALLOC: (usize, &[u8]) = (0x64345c, &[0x56, 0x57, 0x48, 0x83, 0xec, 0x28, 0x48, 0x89, 0xce]);
-const ICON: (usize, &[u8]) = (0x72a97d4, &[0x56, 0x48, 0x83, 0xec, 0x30, 0x48, 0x89, 0xce, 0x48, 0x8d, 0x44, 0x24, 0x2e, 0x66, 0x44, 0x89, 0x00]);
-const FLAG: (usize, &[u8]) = (0x1490c65, &[0x56, 0x48, 0x83, 0xec, 0x30, 0x48, 0x89, 0xce, 0x48, 0x8d, 0x44, 0x24, 0x2f, 0x44, 0x88, 0x00, 0x49, 0x89, 0xc0, 0xe8, 0x6b, 0xd6, 0xec, 0xff]);
-const VARIANT: (usize, &[u8]) = (0x72a97f6, &[0x56, 0x48, 0x83, 0xec, 0x30, 0x48, 0x89, 0xce, 0x48, 0x8d, 0x44, 0x24, 0x2f, 0x44, 0x88, 0x00, 0x49, 0x89, 0xc0, 0xe8, 0xc3, 0x96, 0xed, 0xff]);
-/// "Delete Message"'s bin icon and its danger variant.
-const BIN: u16 = 0x281;
+use crate::health;
+
+/// "Delete Message"'s danger variant.
 const DANGER: u8 = 2;
-/// `Vec<Vec<Item>>::push(&mut vec, &item_vec)`.
-const PUSH_SECTION: (usize, &[u8]) = (0x1f971cc, &[0x55, 0x56, 0x57, 0x48, 0x83, 0xec, 0x30]);
+/// Its icon.
+const BIN: &str = "Trash";
 
-/// Where the menu's state keeps the channel and the message.
-const CHANNEL_ID: usize = 0x80;
-const MESSAGE_ID: usize = 0x88;
-
-const ITEM: usize = 0x210;
+/// An item's tag when it has a click handler, and where the handler goes.
+const CLICKABLE: usize = 2;
 const HANDLER: usize = 0x10;
+/// Room for an item or its body, whatever this build's size.
+const ROOM: usize = 0x400;
 
 type EntriesFn = unsafe extern "C" fn(usize, usize, usize, usize, usize, usize, usize, usize) -> usize;
 type SectionsFn = unsafe extern "C" fn(usize, usize, usize, usize) -> usize;
-type ItemNewFn = unsafe extern "C" fn(*mut u8, *mut u8, u8, u8, *mut u8) -> *mut u8;
+type BodyFn = unsafe extern "C" fn(*mut u8, *mut u8, u8, u8) -> *mut u8;
 type ItemIdFn = unsafe extern "C" fn(*mut u8, *mut u8, *const u8, usize) -> *mut u8;
-type AllocFn = unsafe extern "C" fn(usize, usize) -> *mut u8;
-type PushFn = unsafe extern "C" fn(usize, *const RawVec);
 type IconFn = unsafe extern "C" fn(*mut u8, *mut u8, u16) -> *mut u8;
 type ByteFn = unsafe extern "C" fn(*mut u8, *mut u8, u8) -> *mut u8;
 
 struct Fns {
-    item_new: ItemNewFn,
+    /// Where the menu's state keeps the channel and the message.
+    channel: usize,
+    message: usize,
+    /// An item's size, and where its body starts.
+    size: usize,
+    body_at: usize,
+    body: BodyFn,
     item_id: ItemIdFn,
-    alloc: AllocFn,
-    push: PushFn,
     icon: IconFn,
-    flag: ByteFn,
     variant: ByteFn,
 }
 
@@ -99,47 +77,55 @@ struct RawVec {
 #[repr(C, align(16))]
 struct Buf<const N: usize>([u8; N]);
 
-pub fn install(base: usize) {
-    let all = [ENTRIES, SECTIONS, ITEM_NEW, ITEM_ID, ALLOC, PUSH_SECTION, ICON, FLAG, VARIANT];
-    for (rva, head) in all {
-        // SAFETY: inside the image's code section.
-        let found = unsafe { core::slice::from_raw_parts((base + rva) as *const u8, head.len()) };
-        if found != head {
-            rlog::append_loader(&format!("event=messagelogger.menu_skip reason=bytes at={rva:#x}"));
-            return;
-        }
+pub fn install(base: usize, a: &Anchors) {
+    const NAME: &str = "MessageLogger (right-click menu)";
+    let p = &a.plugins;
+    let need = |what, rva| health::need(NAME, what, rva);
+    let (Some(entries), Some(sections), Some(channel), Some(message)) = (
+        need("message menu", p.menu),
+        need("message menu sections", p.menu_sections),
+        need("message menu's channel", p.menu_channel),
+        need("message menu's message", p.menu_message),
+    ) else {
+        return;
+    };
+    let (Some(body), Some(body_at), Some(size), Some(item_id), Some(icon), Some(variant)) = (
+        need("menu item", p.item_base),
+        need("menu item body", p.item_body),
+        need("menu item size", p.item_size),
+        need("menu item id", p.item_id),
+        need("menu item icon", p.item_icon),
+        need("menu item variant", p.item_variant),
+    ) else {
+        return;
+    };
+    if size > ROOM || body_at < HANDLER + 16 || body_at >= size {
+        health::off(NAME, "menu items have an unknown layout");
+        return;
     }
-    // SAFETY: function starts, checked above; Phoenix is suspended.
+    // SAFETY: function starts, found in this exact file; Phoenix is
+    // suspended. Each is used with its own ABI.
     unsafe {
         let _ = FNS.set(Fns {
-            item_new: core::mem::transmute::<usize, ItemNewFn>(base + ITEM_NEW.0),
-            item_id: core::mem::transmute::<usize, ItemIdFn>(base + ITEM_ID.0),
-            alloc: core::mem::transmute::<usize, AllocFn>(base + ALLOC.0),
-            push: core::mem::transmute::<usize, PushFn>(base + PUSH_SECTION.0),
-            icon: core::mem::transmute::<usize, IconFn>(base + ICON.0),
-            flag: core::mem::transmute::<usize, ByteFn>(base + FLAG.0),
-            variant: core::mem::transmute::<usize, ByteFn>(base + VARIANT.0),
+            channel,
+            message,
+            size,
+            body_at,
+            body: core::mem::transmute::<usize, BodyFn>(base + body),
+            item_id: core::mem::transmute::<usize, ItemIdFn>(base + item_id),
+            icon: core::mem::transmute::<usize, IconFn>(base + icon),
+            variant: core::mem::transmute::<usize, ByteFn>(base + variant),
         });
-        match Detour::install(base + SECTIONS.0, on_sections as *const () as usize) {
-            Ok(d) => {
-                let _ = ORIG_SECTIONS.set(core::mem::transmute::<usize, SectionsFn>(d.trampoline));
-                core::mem::forget(d);
-            }
-            Err(e) => {
-                rlog::append_loader(&format!("event=messagelogger.menu_fail error={e}"));
-                return;
-            }
-        }
-        match Detour::install(base + ENTRIES.0, on_entries as *const () as usize) {
-            Ok(d) => {
-                let _ = ORIG_ENTRIES.set(core::mem::transmute::<usize, EntriesFn>(d.trampoline));
-                core::mem::forget(d);
-            }
-            Err(e) => {
-                rlog::append_loader(&format!("event=messagelogger.menu_fail error={e}"));
-                return;
-            }
-        }
+        let Some(next) = health::hook(NAME, "menu sections", base + sections, on_sections as *const () as usize)
+        else {
+            return;
+        };
+        let _ = ORIG_SECTIONS.set(core::mem::transmute::<usize, SectionsFn>(next));
+        let Some(next) = health::hook(NAME, "message menu", base + entries, on_entries as *const () as usize)
+        else {
+            return;
+        };
+        let _ = ORIG_ENTRIES.set(core::mem::transmute::<usize, EntriesFn>(next));
     }
     rlog::append_loader("event=messagelogger.menu_ok");
 }
@@ -164,10 +150,10 @@ unsafe extern "C" fn on_entries(
     a7: usize,
     a8: usize,
 ) -> usize {
-    let target = match (word(state + MESSAGE_ID), word(state + CHANNEL_ID)) {
-        (Some(id), Some(channel)) if id != 0 => Some((id, channel)),
-        _ => None,
-    };
+    let target = FNS.get().and_then(|f| {
+        let id = word(state + f.message).filter(|&id| id != 0)?;
+        Some((id, word(state + f.channel)?))
+    });
     let outer = BUILDING.with(|b| b.replace(target));
     let original = ORIG_ENTRIES.get().expect("set before the hook runs");
     // SAFETY: forwarded unchanged.
@@ -299,43 +285,47 @@ unsafe extern "C" fn clicked(data: *const usize, _: *const c_void, _: *mut c_voi
 /// `Vec<Vec<Item>>`.
 unsafe fn push_section(sections: usize, target: u64, rows: &[Act]) {
     let Some(fns) = FNS.get() else { return };
+    let Some(bin) = crate::settings::icon(BIN) else {
+        return;
+    };
     let ui = crate::settings::ui_fns();
     // SAFETY: Phoenix's allocator, as its own `Vec<Item>` uses.
-    let items = unsafe { (fns.alloc)(8, ITEM * rows.len()) };
+    let items = unsafe { (ui.alloc)(fns.size * rows.len(), 8) }.cast::<u8>();
     if items.is_null() {
         return;
     }
     for (n, &act) in rows.iter().enumerate() {
         let index = ACTS.iter().position(|&a| a == act).unwrap_or(0);
         let mut label = Buf::<0x40>([0; 0x40]);
-        let mut closure = Buf::<0x80>([0; 0x80]);
-        let mut raw = Buf::<ITEM>([0; ITEM]);
+        let mut raw = Buf::<ROOM>([0; ROOM]);
+        let mut other = Buf::<ROOM>([0; ROOM]);
         let text = act.label();
         let id = act.id();
-        // SAFETY: as Phoenix builds an item: the label moves into it; the
-        // closure box it makes from `closure` (zeros) is never called, as
-        // Rustcord's handler takes its place before anyone sees the item.
+        // SAFETY: as Phoenix builds an item: the label moves into the body,
+        // and each step moves the item from one buffer to the other.
         unsafe {
+            let item = raw.0.as_mut_ptr();
+            let moved = other.0.as_mut_ptr();
             (ui.literal)(label.0.as_mut_ptr(), text.as_ptr(), text.len());
-            (fns.item_new)(raw.0.as_mut_ptr(), label.0.as_mut_ptr(), 0, 0, closure.0.as_mut_ptr());
-            let slot = raw.0.as_mut_ptr().add(HANDLER);
+            (fns.body)(item.add(fns.body_at), label.0.as_mut_ptr(), 0, 0);
+            item.cast::<usize>().write_unaligned(CLICKABLE);
+            item.add(8).cast::<usize>().write_unaligned(0);
+            let slot = item.add(HANDLER);
             slot.cast::<*const RcBox>().write_unaligned(&BOXES[index]);
             slot.add(8).cast::<*const ClickVtable>().write_unaligned(&VTABLE);
-            // Each step moves the item from one buffer to the other.
-            let mut other = Buf::<ITEM>([0; ITEM]);
-            (fns.item_id)(other.0.as_mut_ptr(), raw.0.as_mut_ptr(), id.as_ptr(), id.len());
+            (fns.item_id)(moved, item, id.as_ptr(), id.len());
             let icon = if act.danger() {
-                BIN
+                bin
             } else {
                 let name = if super::shown_real(target) { "Eye" } else { "EyeSlash" };
-                crate::settings::icon(name).unwrap_or(BIN)
+                crate::settings::icon(name).unwrap_or(bin)
             };
-            (fns.icon)(raw.0.as_mut_ptr(), other.0.as_mut_ptr(), icon);
+            let place = items.add(n * fns.size);
             if act.danger() {
-                (fns.flag)(other.0.as_mut_ptr(), raw.0.as_mut_ptr(), 1);
-                (fns.variant)(items.add(n * ITEM), other.0.as_mut_ptr(), DANGER);
+                (fns.icon)(item, moved, icon);
+                (fns.variant)(place, item, DANGER);
             } else {
-                (fns.flag)(items.add(n * ITEM), raw.0.as_mut_ptr(), 1);
+                (fns.icon)(place, moved, icon);
             }
         }
     }
@@ -344,6 +334,30 @@ unsafe fn push_section(sections: usize, target: u64, rows: &[Act]) {
         ptr: items,
         len: rows.len(),
     };
-    // SAFETY: the section moves into the menu's `Vec`.
-    unsafe { (fns.push)(sections, &section) };
+    // SAFETY: `sections` is the menu's `Vec<RawVec>`; the section moves in.
+    unsafe { push(sections as *mut RawVec, section) };
+}
+
+/// `Vec<Vec<Item>>::push`, with Phoenix's allocator. A full list moves to a
+/// new one; the old block, a few words, is left.
+///
+/// # Safety
+/// `list` is a live `Vec<Vec<Item>>` of Phoenix's.
+unsafe fn push(list: *mut RawVec, section: RawVec) {
+    // SAFETY: as above; the new block has room for every element.
+    unsafe {
+        let v = &mut *list;
+        if v.len >= v.cap {
+            let cap = v.len + 4;
+            let bigger = (crate::settings::ui_fns().alloc)(cap * size_of::<RawVec>(), 8).cast::<u8>();
+            if bigger.is_null() {
+                return;
+            }
+            core::ptr::copy_nonoverlapping(v.ptr, bigger, v.len * size_of::<RawVec>());
+            v.ptr = bigger;
+            v.cap = cap;
+        }
+        v.ptr.cast::<RawVec>().add(v.len).write(section);
+        v.len += 1;
+    }
 }

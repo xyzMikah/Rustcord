@@ -2,31 +2,29 @@
 //!
 //! - Each component has a small converter that copies the value and names its
 //!   type (`mana_gpui::components::button::Button`, `…text::Text`).
-//! - `Button::new(out, id, id_len, label: *SharedString)` is the call after the
-//!   "Cancel request" button's id (`data-harvest-cancel`) is loaded. That page
-//!   then sets the style variant and the click handler.
+//! - `Button::new(out, id, id_len, label: *SharedString)` is the most called
+//!   leaf function with the converter's callers that moves the label out of
+//!   `r9` and stores the id. Its hundreds of call sites agree on where the
+//!   style variant goes, and the click setters on where the handler goes.
 //! - `Text::new(out, variant: u16, text: *SharedString, &Location)` is the most
 //!   called function with the converter's callers that stores the variant.
 //! - `Div::flex` and `Div::flex_col` show where a `Div` keeps its boxed style,
 //!   and confirm the field layout the loader writes to.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use iced_x86::{Code, Instruction, OpKind, Register};
 
-use super::controls::stored_pair;
 use super::settings::loaders_of_text;
 use crate::error::{Error, Result};
 use crate::image::Func;
-use crate::index::{Index, direct_call, ip_rel_target};
+use crate::index::{Index, direct_call};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Ui {
     pub button_new: u32,
     pub button_into_any: u32,
     pub button_size: u32,
-    /// The leading icon's id, a `u16`.
-    pub button_icon: u32,
     /// The style variant, a byte.
     pub button_variant: u32,
     /// The click handler's `Rc` pointer; its vtable follows.
@@ -61,11 +59,13 @@ pub struct Pictures {
 
 /// Where `Div::flex` and `Div::flex_col` write. The loader's other style
 /// offsets are only valid for the layout these two confirm.
-const DISPLAY: u64 = 0x277;
-const DIRECTION: u64 = 0x278;
+pub(super) const DISPLAY: u64 = 0x277;
+pub(super) const DIRECTION: u64 = 0x278;
 
 /// The longest converter seen is under this.
 const CONVERTER: u32 = 0x100;
+/// The longest click setter considered.
+const SETTER: u32 = 0x400;
 
 pub fn ui(ix: &Index, div_flex: u32, div_flex_col: u32) -> Result<Ui> {
     let (button_into_any, button_size) = converter(
@@ -75,7 +75,7 @@ pub fn ui(ix: &Index, div_flex: u32, div_flex_col: u32) -> Result<Ui> {
     )?;
     let (text_into_any, text_size) =
         converter(ix, "mana_gpui::components::text::Text", "text converter")?;
-    let button = button(ix, button_size)?;
+    let button = button(ix, button_into_any, button_size)?;
     let (text_new, text_color) = text(ix, text_into_any, text_size)?;
     let style_box = style_box(ix, div_flex, DISPLAY)?;
     if style_box_at(ix, div_flex_col, DIRECTION) != Some(style_box) {
@@ -87,9 +87,8 @@ pub fn ui(ix: &Index, div_flex: u32, div_flex_col: u32) -> Result<Ui> {
         button_new: button.0,
         button_into_any,
         button_size,
-        button_icon: button.1,
-        button_variant: button.2,
-        button_click: button.3,
+        button_variant: button.1,
+        button_click: button.2,
         text_new,
         text_into_any,
         text_size,
@@ -258,49 +257,101 @@ fn field(i: &Instruction) -> Option<u64> {
         .then(|| i.memory_displacement64())
 }
 
-/// `(new, icon offset, variant offset, click offset)`.
-fn button(ix: &Index, size: u32) -> Result<(u32, u32, u32, u32)> {
-    const ID: &str = "data-harvest-cancel";
-    let what = "button in the data request page";
-    let ids = ix.find_data(ID.as_bytes());
-    for page in loaders_of_text(ix, ID) {
-        let code = ix.decode(page);
-        let Some(at) = code
-            .iter()
-            .position(|i| ip_rel_target(i).is_some_and(|t| ids.contains(&t)))
-        else {
-            continue;
-        };
-        let mut after = code[at..].iter();
-        let Some(new) = after.find_map(direct_call) else {
-            continue;
-        };
-        let body = ix
-            .func_starting(new)
-            .map(|f| ix.decode(f))
-            .unwrap_or_default();
-        // The two icon slots start empty: `or word [out+X], -1`.
-        let icon = body
-            .iter()
-            .filter(|i| i.code() == Code::Or_rm16_imm8)
-            .filter_map(field)
-            .filter(|&d| d < u64::from(size))
-            .max();
-        let variant = after.clone().take(8).find_map(|i| {
-            (i.code() == Code::Mov_rm8_r8)
-                .then(|| field(i))
-                .flatten()
-                .filter(|&d| d > 0x300 && d < u64::from(size))
-        });
-        let click = after.filter_map(direct_call).take(4).find_map(|callee| {
-            let body = ix.func_starting(callee).map(|f| ix.decode(f))?;
-            stored_pair(&body, 0x200..u64::from(size))
-        });
-        if let (Some(icon), Some(variant), Some(click)) = (icon, variant, click) {
-            return Ok((new, icon as u32, variant as u32, click));
+/// `(new, variant offset, click offset)`.
+fn button(ix: &Index, into_any: u32, size: u32) -> Result<(u32, u32, u32)> {
+    let mut callees = BTreeSet::new();
+    for user in ix.callers(into_any) {
+        callees.extend(ix.callees_of(user));
+    }
+    let new = callees
+        .iter()
+        .copied()
+        .filter(|&c| {
+            ix.func_starting(c)
+                .is_some_and(|f| makes_button(&ix.decode(f)))
+        })
+        .max_by_key(|&c| ix.calls_to(c).len())
+        .ok_or(Error::Missing {
+            what: "button constructor",
+        })?;
+
+    // `Button::new(..)` and then `button.variant = ..`: the one byte near the
+    // end of the value that most call sites write.
+    let mut variants = BTreeMap::new();
+    let mut setters = callees;
+    for user in ix.callers(new) {
+        setters.extend(ix.callees_of(user));
+        let code = ix.decode(user);
+        for (n, i) in code.iter().enumerate() {
+            if direct_call(i) != Some(new) {
+                continue;
+            }
+            for j in code[n + 1..].iter().take(6) {
+                if direct_call(j).is_some() {
+                    break;
+                }
+                let byte = matches!(j.code(), Code::Mov_rm8_r8 | Code::Mov_rm8_imm8);
+                if let Some(at) = field(j).filter(|&d| byte && in_tail(d, size)) {
+                    *variants.entry(at as u32).or_insert(0) += 1;
+                }
+            }
         }
     }
-    Err(Error::Missing { what })
+    let variant = majority(variants, "button variant")?;
+
+    // Every `.on_click(closure)` is its own small function: it boxes the
+    // closure, stores the box and its vtable, and copies the button out.
+    let mut clicks = BTreeMap::new();
+    for setter in setters {
+        let Some(f) = ix.func_starting(setter) else {
+            continue;
+        };
+        if f.end - f.start > SETTER {
+            continue;
+        }
+        if let Some(at) = stored_pair(&ix.decode(f), 0x200..u64::from(size)) {
+            *clicks.entry(at).or_insert(0) += 1;
+        }
+    }
+    let click = majority(clicks, "button click handler")?;
+    Ok((new, variant, click))
+}
+
+/// `Button::new`: calls nothing, takes the label (three words) from `r9` and
+/// stores the id's pointer and length side by side.
+fn makes_button(body: &[Instruction]) -> bool {
+    let stores = |r: Register| {
+        body.iter()
+            .find(|i| i.code() == Code::Mov_rm64_r64 && i.op1_register() == r)
+            .and_then(field)
+    };
+    let label = body.iter().take(4).any(|i| {
+        i.code() == Code::Mov_r64_rm64
+            && i.memory_base() == Register::R9
+            && i.memory_displacement64() == 0x10
+    });
+    label
+        && !body.iter().any(|i| direct_call(i).is_some())
+        && matches!((stores(Register::RDX), stores(Register::R8)), (Some(p), Some(l)) if l == p + 8)
+}
+
+/// A flag byte: these sit after everything larger in the value.
+fn in_tail(at: u64, size: u32) -> bool {
+    (u64::from(size) - 0x30..u64::from(size)).contains(&at)
+}
+
+/// The offset most places agree on, if it clearly beats every other.
+fn majority(votes: BTreeMap<u32, usize>, what: &'static str) -> Result<u32> {
+    let mut votes: Vec<(usize, u32)> = votes.into_iter().map(|(at, n)| (n, at)).collect();
+    votes.sort_unstable_by(|a, b| b.cmp(a));
+    match votes.as_slice() {
+        [] => Err(Error::Missing { what }),
+        [(most, _), (next, _), ..] if *most < next * 2 => Err(Error::Ambiguous {
+            what,
+            count: votes.len(),
+        }),
+        [(_, at), ..] => Ok(*at),
+    }
 }
 
 /// `(new, colour offset)`.
@@ -564,4 +615,22 @@ pub fn palette(ix: &Index) -> Result<(u32, u32)> {
         .max_by_key(|&(_, len)| len)
         .filter(|&(_, len)| len >= 500)
         .ok_or_else(missing)
+}
+
+/// The offset, within `fields`, of two adjacent 8-byte stores into a value,
+/// the second of a static address: an `Rc` and its vtable.
+fn stored_pair(code: &[Instruction], fields: std::ops::Range<u64>) -> Option<u32> {
+    let store = |i: &Instruction| {
+        (i.code() == Code::Mov_rm64_r64
+            && i.op0_kind() == OpKind::Memory
+            && i.memory_base() != Register::RSP
+            && i.memory_base() != Register::RBP
+            && fields.contains(&i.memory_displacement64()))
+        .then(|| (i.memory_base(), i.memory_displacement64() as u32))
+    };
+    code.windows(3).find_map(|w| {
+        let (base, at) = store(&w[0])?;
+        let lea = w[1].code() == Code::Lea_r64_m && w[1].is_ip_rel_memory_operand();
+        (lea && store(&w[2]) == Some((base, at + 8))).then_some(at)
+    })
 }

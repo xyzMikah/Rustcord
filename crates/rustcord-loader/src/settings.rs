@@ -8,8 +8,10 @@
 //! - `sidebar`: per render, resets the insertion state and, after a Rustcord
 //!   row was clicked, switches Discord to the host page.
 //! - `filter`: drops the host page from each category's visible pages.
-//! - `heading`: notes the first heading after Experience is being built.
-//! - `push`: before that heading goes in, pushes Rustcord's entries.
+//! - `heading`: when the first heading after Experience is built, adds
+//!   Rustcord's entries to the sidebar's list first. The list is a local of
+//!   the render, reached through its frame register: the push itself is
+//!   inlined from 2.0.101652 on, so there is no function to hook for it.
 //! - `selected`: while Rustcord is open, no Discord row shows selected.
 //! - `select`, `changed`: any Discord navigation closes Rustcord.
 //! - `section`: renders the Rustcord page in place of the host page.
@@ -38,6 +40,9 @@ const HEADING_TEXT: &str = "Rustcord";
 /// Not a key Discord's translations know, so the default text is used.
 const HEADING_HASH: u64 = 0x5275_7374_636f_7264;
 
+/// Far more sidebar entries than Discord has; a list past it is misread.
+const MOST_ENTRIES: usize = 1024;
+
 /// No page: what `selected` answers while Rustcord is open.
 const NO_PAGE: u8 = 0xFF;
 // --- Anchors, resolved to addresses once in `install` ----------------------
@@ -49,6 +54,9 @@ struct Fns {
     click_offset: usize,
     separator_tag: u32,
     after_descriptor: usize,
+    /// The entry list, from the sidebar render's `rbp`.
+    list: usize,
+    grow: unsafe extern "C" fn(*mut EntryList),
     icons: [u16; TAB_COUNT],
 
     literal: unsafe extern "C" fn(*mut u8, *const u8, usize) -> *mut u8,
@@ -83,7 +91,6 @@ struct Originals {
     ) -> *mut c_void,
     filter: unsafe extern "C" fn(*mut PageList, *mut c_void) -> *mut PageList,
     heading: unsafe extern "C" fn(*mut u8, *const Descriptor) -> *mut u8,
-    push: unsafe extern "C" fn(*mut c_void, *mut u8),
     selected: unsafe extern "C" fn(u8) -> u8,
     select: unsafe extern "C" fn(*mut c_void, u8, *mut c_void) -> u8,
     changed: unsafe extern "C" fn(*mut c_void, *mut c_void),
@@ -123,8 +130,6 @@ static TAB: AtomicU8 = AtomicU8::new(0);
 static IN_SIDEBAR: AtomicBool = AtomicBool::new(false);
 /// This render built the Experience heading.
 static SEEN_EXPERIENCE: AtomicBool = AtomicBool::new(false);
-/// The next push is the heading after Experience: insert before it.
-static ARMED: AtomicBool = AtomicBool::new(false);
 static INSERTED: AtomicBool = AtomicBool::new(false);
 
 // --- Layouts ----------------------------------------------------------------
@@ -149,6 +154,14 @@ unsafe impl Sync for Descriptor {}
 /// `Vec<u8>` as `{cap, ptr, len}`.
 #[repr(C)]
 struct PageList {
+    cap: usize,
+    ptr: *mut u8,
+    len: usize,
+}
+
+/// The sidebar's `Vec<Entry>` as `{cap, ptr, len}`.
+#[repr(C)]
+struct EntryList {
     cap: usize,
     ptr: *mut u8,
     len: usize,
@@ -197,7 +210,10 @@ macro_rules! need {
         ($( match $v {
             Some(v) => v,
             None => {
-                log::append_loader(concat!("event=settings.skip reason=no_anchor what=", stringify!($v)));
+                crate::health::off(
+                    "Settings pages",
+                    concat!("not found in this Discord version: ", stringify!($v)),
+                );
                 return;
             }
         }, )*)
@@ -231,18 +247,18 @@ pub fn install(base: usize, a: &Anchors) {
         g.str_into_any,
         g.div_size,
     );
-    let (sidebar, filter, heading, push, selected, select, changed, section, page_names) = need!(
+    let (list, grow) = need!(s.list, s.grow);
+    let (sidebar, filter, heading, selected, select, changed, section, page_names) = need!(
         s.sidebar,
         s.filter,
         s.heading,
-        s.push,
         s.selected,
         s.select,
         s.changed,
         s.section,
         s.page_names,
     );
-    let (validation,) = need!(a.window.validation);
+    let (validation, redraw_message) = need!(a.window.validation, a.window.redraw);
     let (avatar_new, avatar_into_any, avatar_size, avatar_shape, media, set_media, icon_into_any) = need!(
         g.avatar_new,
         g.avatar_into_any,
@@ -298,6 +314,8 @@ pub fn install(base: usize, a: &Anchors) {
             click_offset: click_offset as usize,
             separator_tag,
             after_descriptor: at(after),
+            list: list as usize,
+            grow: core::mem::transmute(at(grow)),
             icons,
             literal: core::mem::transmute(at(literal)),
             row: core::mem::transmute(at(row)),
@@ -342,14 +360,13 @@ pub fn install(base: usize, a: &Anchors) {
         pages: core::ptr::NonNull::<u8>::dangling().as_ptr(),
         pages_len: 0,
     });
-    redraw::init(validation);
+    redraw::init(validation, redraw_message);
     toggles::load();
 
-    let targets: [(&str, u32, usize); 9] = [
+    let targets: [(&str, u32, usize); 8] = [
         ("sidebar", sidebar, sidebar_hook as *const () as usize),
         ("filter", filter, filter_hook as *const () as usize),
-        ("heading", heading, heading_hook as *const () as usize),
-        ("push", push, push_hook as *const () as usize),
+        ("heading", heading, heading_entry as *const () as usize),
         ("selected", selected, selected_hook as *const () as usize),
         ("select", select, select_hook as *const () as usize),
         ("changed", changed, changed_hook as *const () as usize),
@@ -385,19 +402,18 @@ pub fn install(base: usize, a: &Anchors) {
             sidebar: core::mem::transmute(t[0]),
             filter: core::mem::transmute(t[1]),
             heading: core::mem::transmute(t[2]),
-            push: core::mem::transmute(t[3]),
-            selected: core::mem::transmute(t[4]),
-            select: core::mem::transmute(t[5]),
-            changed: core::mem::transmute(t[6]),
-            section: core::mem::transmute(t[7]),
-            page_names: core::mem::transmute(t[8]),
+            selected: core::mem::transmute(t[3]),
+            select: core::mem::transmute(t[4]),
+            changed: core::mem::transmute(t[5]),
+            section: core::mem::transmute(t[6]),
+            page_names: core::mem::transmute(t[7]),
         }
     };
     let _ = ORIGINALS.set(originals);
     // The detours stay for the life of the process.
     core::mem::forget(installed);
     log::append_loader(&format!(
-        "event=settings.ok hooks=9 host_page={host_page} icons={icons:x?}"
+        "event=settings.ok hooks=8 host_page={host_page} icons={icons:x?}"
     ));
 }
 
@@ -470,7 +486,6 @@ unsafe extern "C" fn sidebar_hook(
     }
     IN_SIDEBAR.store(true, Relaxed);
     SEEN_EXPERIENCE.store(false, Relaxed);
-    ARMED.store(false, Relaxed);
     INSERTED.store(false, Relaxed);
     // SAFETY: forwards the arguments verbatim.
     let out = unsafe { (originals().sidebar)(sret, state, data, window, cx) };
@@ -503,33 +518,58 @@ unsafe extern "C" fn filter_hook(out: *mut PageList, iter: *mut c_void) -> *mut 
     list
 }
 
-unsafe extern "C" fn heading_hook(out: *mut u8, descriptor: *const Descriptor) -> *mut u8 {
+/// `heading_hook` with the caller's frame register as a third argument.
+/// Discord's function takes two, so `r8` is free; `rbp` is still the
+/// caller's, as nothing has run yet that could change it.
+#[unsafe(naked)]
+unsafe extern "C" fn heading_entry(out: *mut u8, descriptor: *const Descriptor) -> *mut u8 {
+    core::arch::naked_asm!("mov r8, rbp", "jmp {hook}", hook = sym heading_hook)
+}
+
+unsafe extern "C" fn heading_hook(
+    out: *mut u8,
+    descriptor: *const Descriptor,
+    frame: *mut u8,
+) -> *mut u8 {
     if IN_SIDEBAR.load(Relaxed) {
         if descriptor as usize == fns().after_descriptor {
             SEEN_EXPERIENCE.store(true, Relaxed);
         } else if SEEN_EXPERIENCE.load(Relaxed) && !INSERTED.load(Relaxed) {
-            ARMED.store(true, Relaxed);
+            INSERTED.store(true, Relaxed);
+            // SAFETY: only the sidebar render calls this function (the
+            // locator checks), so `frame` is its `rbp` and the list, which
+            // it reads again only after this returns, is at `list` from it.
+            unsafe { push_rustcord(frame.add(fns().list).cast()) };
         }
     }
     // SAFETY: forwards the arguments verbatim.
     unsafe { (originals().heading)(out, descriptor) }
 }
 
-unsafe extern "C" fn push_hook(list: *mut c_void, entry: *mut u8) {
-    if ARMED.swap(false, Relaxed) {
-        INSERTED.store(true, Relaxed);
-        // SAFETY: `list` is the sidebar's entry list, mid-render.
-        unsafe { push_rustcord(list) };
+/// `Vec::push`, with Discord's own growth.
+///
+/// # Safety
+/// `list` must be the sidebar render's entry list and `entry` one entry,
+/// which moves into it.
+unsafe fn push(list: *mut EntryList, entry: *const u8) {
+    let f = fns();
+    // SAFETY: forwarded; after `grow` there is room for one more.
+    unsafe {
+        if (*list).len == (*list).cap {
+            (f.grow)(list);
+        }
+        let len = (*list).len;
+        let slot = (*list).ptr.add(len * f.entry_size);
+        core::ptr::copy_nonoverlapping(entry, slot, f.entry_size);
+        (*list).len = len + 1;
     }
-    // SAFETY: forwards the arguments verbatim.
-    unsafe { (originals().push)(list, entry) }
 }
 
 /// Pushes the Rustcord heading, its rows and a separator.
 ///
 /// # Safety
 /// `list` must be the sidebar render's entry list.
-unsafe fn push_rustcord(list: *mut c_void) {
+unsafe fn push_rustcord(list: *mut EntryList) {
     let f = fns();
     let o = originals();
     let open = OPEN.load(Relaxed);
@@ -537,13 +577,19 @@ unsafe fn push_rustcord(list: *mut c_void) {
     let Some(descriptor) = DESCRIPTOR.get() else {
         return;
     };
+    // SAFETY: forwarded; at least Experience's rows are in the list by now.
+    let (cap, ptr, len) = unsafe { ((*list).cap, (*list).ptr, (*list).len) };
+    if ptr.is_null() || (ptr as usize) & 7 != 0 || len == 0 || len > cap || cap > MOST_ENTRIES {
+        crate::log_later("event=settings.skip reason=entry_list".into());
+        return;
+    }
 
     // SAFETY: each entry is built by Discord's own constructors into scratch
     // big enough for one entry, then moved into the list by its push.
     unsafe {
         let mut entry = Scratch::new();
         (o.heading)(entry.ptr(), descriptor);
-        (o.push)(list, entry.ptr());
+        push(list, entry.ptr());
 
         for (n, tab) in TABS.iter().enumerate() {
             let mut label = Scratch::new();
@@ -566,14 +612,13 @@ unsafe fn push_rustcord(list: *mut c_void) {
                 .add(f.click_offset)
                 .cast::<*const ClickVtable>()
                 .write_unaligned(&CLICK_VTABLE);
-            (o.push)(list, entry.ptr());
+            push(list, entry.ptr());
         }
 
         let mut separator = Scratch::new();
         separator.ptr().cast::<u32>().write(f.separator_tag);
-        (o.push)(list, separator.ptr());
+        push(list, separator.ptr());
     }
-    let _ = f.entry_size;
 }
 
 unsafe extern "C" fn selected_hook(page: u8) -> u8 {

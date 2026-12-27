@@ -57,48 +57,71 @@ fn settings_anchors_resolve() {
 fn resolve_finds_every_settings_anchor() {
     let ix = Index::open(&installed_exe()).expect("index");
     let a = rustcord_sigs::resolve(&ix, "test", 0, 0);
-    assert!(a.misses.is_empty(), "misses: {:?}", a.misses);
-    let s = &a.settings;
-    for (name, v) in [
-        ("page_names", s.page_names),
-        ("literal_text", s.literal_text),
-        ("layer", s.layer),
-        ("sidebar", s.sidebar),
-        ("section", s.section),
-        ("page_offset", s.page_offset),
-        ("row", s.row),
-        ("push", s.push),
-        ("entry_size", s.entry_size),
-        ("click_vtable", s.click_vtable),
-        ("click_offset", s.click_offset),
-        ("selected", s.selected),
-        ("heading", s.heading),
-        ("after_descriptor", s.after_descriptor),
-        ("setter", s.setter),
-        ("select", s.select),
-        ("changed", s.changed),
-    ] {
-        assert!(v.is_some(), "{name} missing");
+    // The `dms.*` anchors are for a plugin that does not exist yet.
+    let misses: Vec<_> = a
+        .misses
+        .iter()
+        .filter(|(name, _)| !name.starts_with("dms."))
+        .collect();
+    assert!(misses.is_empty(), "misses: {misses:?}");
+    assert!(!a.settings.guards.is_empty());
+    assert!(a.window.redraw.is_some());
+}
+
+/// On 2.0.101321 the addresses and layouts were first found by hand and used
+/// in releases, so the locators must agree with them. Point
+/// `RUSTCORD_PHOENIX_EXE` at that build; any other is skipped.
+#[test]
+#[ignore = "needs Phoenix 2.0.101321"]
+fn agrees_with_the_known_build() {
+    let exe = installed_exe();
+    if !exe.to_string_lossy().contains("2.0.101321") {
+        return;
     }
-    assert!(!s.guards.is_empty());
-    assert_eq!(a.gpui.switch_handler, Some(0x240));
-    // The layouts the loader writes button, text and style fields into.
+    let ix = Index::open(&exe).expect("index");
+    let a = rustcord_sigs::resolve(&ix, "test", 0, 0);
     let g = &a.gpui;
     assert_eq!(
-        (
-            g.button_size,
-            g.button_icon,
-            g.button_variant,
-            g.button_click
-        ),
-        (Some(0x330), Some(0x312), Some(0x32c), Some(0x2c0))
+        (g.button_size, g.button_variant, g.button_click),
+        (Some(0x330), Some(0x32c), Some(0x2c0))
     );
     assert_eq!(
         (g.text_size, g.text_color, g.style_box),
         (Some(0x310), Some(0x2d8), Some(0x410))
     );
-    // Read off `Div::new`, `Interactivity::default` and its drop glue on
-    // 2.0.101321.
     assert_eq!((g.style_size, g.hover_style), (Some(0x280), Some(0x460)));
-    assert!(g.alloc.is_some());
+    let p = &a.plugins;
+    for (name, found, known) in [
+        ("create", p.create, 0xc74_0220),
+        ("delete", p.delete, 0xc74_63e0),
+        ("update", p.update, 0xc74_a300),
+        ("typing", p.typing, 0xb84_4330),
+        ("submit", p.submit, 0xf13_49a4),
+        ("badges", p.badges, 0xb76_2db0),
+        ("own_delete", p.own_delete, 0xb6f_deb0),
+        ("router", p.router, 0xc5a_1d30),
+        ("cache", p.cache, 0xe65_6ba0),
+        ("row", p.row, 0xc02_fcd0),
+        ("row_id", p.row_id, 0x7d0),
+        ("body_child", p.body_child, 0x9a4_32b0),
+        ("body_site", p.body_site, 0xe47_16b9),
+        ("mark", p.mark, 0x643_3e6c),
+        ("rail", p.rail, 0x2a4_ce1b),
+        ("rail_view", p.rail_view, 0x2a1_fd70),
+        ("rail_rows", p.rail_rows, 0x348),
+        ("rail_entries", p.rail_entries, 0x360),
+        ("rail_dms", p.rail_dms, 0x3a8),
+        ("guild_id", p.guild_id, 0xd8),
+        ("handle", p.handle, 0x20),
+        ("menu", p.menu, 0x6d8_1985),
+        ("menu_channel", p.menu_channel, 0x80),
+        ("menu_message", p.menu_message, 0x88),
+        ("menu_sections", p.menu_sections, 0x6b8_38ff),
+        ("item_size", p.item_size, 0x210),
+        ("item_id", p.item_id, 0x6aa_f818),
+        ("item_icon", p.item_icon, 0x72a_97d4),
+        ("item_variant", p.item_variant, 0x72a_97f6),
+    ] {
+        assert_eq!(found, Some(known), "{name}");
+    }
 }

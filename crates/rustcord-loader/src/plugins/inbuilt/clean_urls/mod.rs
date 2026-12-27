@@ -9,15 +9,15 @@
 //!
 //! YouTube links lose everything after `?` except what says which video,
 //! list or start time.
-//! The address is for 2.0.101321 and is checked byte for byte first.
 
 pub mod links;
 
 use std::sync::OnceLock;
 
-use rustcord_hook::Detour;
+use rustcord_shared::anchors::Anchors;
 use rustcord_shared::log;
 
+use crate::health;
 use crate::plugins::Plugin;
 use crate::toggles;
 use links::Link;
@@ -37,43 +37,23 @@ pub static PLUGIN: Plugin = Plugin {
     short: OnceLock::new(),
 };
 
-const BUILD: &str = "2.0.101321";
-
 /// The message box's submit: `(out, client, channel, text, text_len)`.
-const SUBMIT: (usize, &[u8]) = (
-    0xf1349a4,
-    &[
-        0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x83, 0xec, 0x58, 0x4c, 0x89,
-        0xce,
-    ],
-);
-
 type SubmitFn = unsafe extern "C" fn(usize, usize, usize, *const u8, usize, usize) -> usize;
 
 static ORIGINAL: OnceLock<SubmitFn> = OnceLock::new();
 
-pub fn install(base: usize, build: &str) {
-    if build != BUILD {
-        log::append_loader("event=cleanurls.skip reason=build");
+pub fn install(base: usize, a: &Anchors) {
+    let Some(rva) = health::need(PLUGIN.name, "message submit", a.plugins.submit) else {
         return;
-    }
-    let (rva, head) = SUBMIT;
-    // SAFETY: inside the image's code section.
-    let found = unsafe { core::slice::from_raw_parts((base + rva) as *const u8, head.len()) };
-    if found != head {
-        log::append_loader("event=cleanurls.skip reason=bytes");
-        return;
-    }
-    // SAFETY: the function's start, checked above; Phoenix is suspended.
-    match unsafe { Detour::install(base + rva, hook as *const () as usize) } {
-        Ok(detour) => {
-            // SAFETY: the trampoline runs the original with its ABI.
-            let _ =
-                ORIGINAL.set(unsafe { core::mem::transmute::<usize, SubmitFn>(detour.trampoline) });
-            core::mem::forget(detour);
-            log::append_loader("event=cleanurls.ok");
-        }
-        Err(e) => log::append_loader(&format!("event=cleanurls.fail error={e}")),
+    };
+    // SAFETY: the function's start, found in this exact file; Phoenix is
+    // suspended.
+    let original =
+        unsafe { health::hook(PLUGIN.name, "message submit", base + rva, hook as *const () as usize) };
+    if let Some(original) = original {
+        // SAFETY: the trampoline runs the original with its ABI.
+        let _ = ORIGINAL.set(unsafe { core::mem::transmute::<usize, SubmitFn>(original) });
+        log::append_loader("event=cleanurls.ok");
     }
 }
 

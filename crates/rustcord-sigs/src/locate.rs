@@ -4,10 +4,10 @@
 //! Strategies were informed by reading Sunbird (EUPL-1.2) as a reference; no
 //! code is shared.
 
-pub mod controls;
 pub mod dms;
 pub mod gpui;
 pub mod icons;
+pub mod plugins;
 pub mod settings;
 pub mod ui;
 pub mod window;
