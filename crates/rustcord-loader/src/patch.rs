@@ -18,6 +18,9 @@ pub fn apply(exe: &Path, build: &str) {
         log::append_loader("event=patch.skip reason=safe_mode");
         return;
     }
+    // Needs no anchors, so it works on a Discord version not scanned yet.
+    #[cfg(windows)]
+    crate::video::install(image_base());
     let Some(anchors) = load(exe, build) else {
         return;
     };

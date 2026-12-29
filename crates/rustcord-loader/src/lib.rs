@@ -44,6 +44,8 @@ mod toggles;
 mod ui;
 mod updater;
 #[cfg(windows)]
+mod video;
+#[cfg(windows)]
 mod window;
 
 use core::ffi::{c_int, c_void};
